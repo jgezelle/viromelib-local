@@ -29,7 +29,7 @@ Key points about the merge:
 ## Setup
 
 ```{r setup, message=FALSE, warning=FALSE}
-## install.packages(c("ggplot2","dplyr","ggrepel","readxl","svglite"))  # run once if needed
+## install.packages(c("ggplot2","dplyr","ggrepel","readxl","svglite"))
 library(ggplot2)
 library(dplyr)
 library(ggrepel)
@@ -53,7 +53,9 @@ cy5 <- cy5 %>%
     Accession,
     peak_id,
     tile_id,
-    perc_resistance = `Perc. Resistance`
+    perc_resistance = `Perc. Resistance`,
+    # kept only to cross-check the recomputation in section 4
+    norm_provided = `Norm. Perc. Resistance`
   ) %>%
   mutate(
     replicate = factor(replicate),
@@ -79,6 +81,8 @@ peaks <- peaks_all %>%
     peak_position_id,
     tile_id,
     peak_id_new = peak_id,
+    tile_start,
+    tile_end,
     accession,
     species,
     meta_pvalue,
@@ -114,6 +118,44 @@ merged %>%
          mean_treated_sf, meta_pvalue, stall_site_rank, n_reps_passing)
 ```
 
+### Tile windows: the sheet's vs the re-run's
+
+The Cy5 sheet's `peak_id` ends with a tile window, and for two organisms it
+disagrees with the re-run: orsay `0-196` vs `0-189`, pvyv `160-356` vs
+`160-350`. Same `tile_id`, same start, shorter end in the re-run.
+
+**The re-run is authoritative.** The sheet carries the old `fullBED` windows
+from the 8,178-tile BED. The ordered-reference run rebuilt the BED from the
+5,967 `library_v4.fa` headers so that it describes what is actually in the
+tube, which shortened tiles whose nominal end was never synthesised. That was
+not only bookkeeping: `filterPeaks` snaps fragments to tile ends with 15-nt
+tolerance, so non-existent tile ends attract fragments, which is the "stall
+before `tile_start`" anomaly and part of why Part 1 lost 21 sites to stall
+fractions inflated by "denominators fragmented across tile ends no oligo has".
+
+The merge never uses the window string — it joins on `peak_position_id` and
+`tile_id` — so a disagreement cannot corrupt the join. This chunk only reports
+it, so the figure's tile coordinates are traceable to the re-run.
+
+```{r tile-window-check}
+window_check <- merged %>%
+  distinct(Organism, peak_id, tile_id, tile_start, tile_end) %>%
+  mutate(
+    sheet_window = sub("^.*\\|", "", peak_id),
+    rerun_window = paste0(tile_start, "-", tile_end),
+    agrees       = sheet_window == rerun_window
+  ) %>%
+  select(Organism, tile_id, sheet_window, rerun_window, agrees)
+
+window_check
+
+if (any(!window_check$agrees)) {
+  message(sum(!window_check$agrees),
+          " tile window(s) differ between the Cy5 sheet and the re-run; ",
+          "the re-run's coordinates are used.")
+}
+```
+
 ```{r write-merged}
 write.csv(merged, "merged_cy5_peaks_20261105.csv", row.names = FALSE)
 ```
@@ -138,6 +180,29 @@ merged <- merged %>%
 merged %>% select(replicate, Organism, perc_resistance, norm_perc_resistance)
 ```
 
+The Cy5 sheet already carries a `Norm. Perc. Resistance` column. The notebook
+recomputes it rather than reading it, so the anchor is explicit in the code,
+but the two must agree or one of them is wrong about the anchor.
+
+```{r check-normalization}
+if ("norm_provided" %in% names(merged) && any(!is.na(merged$norm_provided))) {
+  max_diff <- max(abs(merged$norm_perc_resistance - merged$norm_provided),
+                  na.rm = TRUE)
+  cat("max |recomputed - provided| =", format(max_diff, digits = 3), "\n")
+  if (max_diff > 1e-6) {
+    print(merged %>%
+            mutate(difference = norm_perc_resistance - norm_provided) %>%
+            filter(abs(difference) > 1e-6) %>%
+            select(replicate, Organism, perc_resistance,
+                   norm_perc_resistance, norm_provided, difference))
+    stop("Recomputed normalization disagrees with the sheet's ",
+         "'Norm. Perc. Resistance' column; check anchor_organism.")
+  }
+} else {
+  message("No 'Norm. Perc. Resistance' column to check against.")
+}
+```
+
 ## 5. Per-organism summary
 
 - `mean_treated_sf` / `sd_sf` — updated mean stall fraction and the SD of its
@@ -156,8 +221,8 @@ merged %>% select(replicate, Organism, perc_resistance, norm_perc_resistance)
   individual replicate tests, not an uncertainty on `meta_pvalue` itself.
 - `mean_resist` / `sd_resist` — mean and SD of the 2 Cy5 resistance
   replicates (vertical error bars on every plot)
-- `point_label` — organism name and genome accession, used for the on-plot
-  labels
+- `point_label` — organism name and genome accession on one line, used only by
+  the repel label fallback
 
 ```{r summarize}
 fisher_combine <- function(p) {
@@ -185,10 +250,10 @@ peak_level <- merged %>%
   ungroup() %>%
   mutate(
     # "NC_035889.1|10329-10808_inferred_3UTR" -> "NC_035889.1"
-    genome      = sub("\\|.*$", "", accession),
-    point_label = paste0(Organism, "\n", genome)
+    genome = sub("\\|.*$", "", accession)
   ) %>%
-  select(Organism, genome, point_label, species, accession,
+  select(Organism, genome, species, accession,
+         peak_position_id, tile_id, tile_start, tile_end,
          mean_treated_sf, median_treated_sf,
          sd_sf, mad_sf, half_range_sf,
          meta_pvalue, neg_log10_meta_p, sd_neg_log10_p,
@@ -206,6 +271,191 @@ resist_level <- merged %>%
 summary_df <- peak_level %>% left_join(resist_level, by = "Organism")
 
 summary_df
+```
+
+## 5b. Figure typography and labels
+
+Point sizes are set here, in points, so they can be changed in one place.
+`ggplot2` takes its `size` aesthetic in millimetres, so each point size is
+divided by `.pt` (1 mm = 2.845 pt).
+
+Font size in an exported figure is absolute: 7 pt is 7 pt at any `ggsave`
+width or height. It only stops being 7 pt if the exported file is rescaled
+afterwards in Illustrator or by a journal's layout, so export at the final
+intended dimensions and do not resize.
+
+```{r typography}
+name_pt      <- 7.0   # virus name
+accession_pt <- 5.5   # accession, below the name
+annot_pt     <- 7.0   # correlation annotation
+base_pt      <- 9.0   # axis titles, tick labels, legend
+
+# vertical gap between the two label lines, as a fraction of the y range
+line_gap_frac <- 0.042
+```
+
+### Virus names
+
+Per the run log (README, "Virus names: two columns, and which one to use",
+2026-10-20), the readable name is `organism` — the GenBank ORGANISM line —
+while `species` is the formal ICTV designation, unrecognisable since the
+binomial renaming (`Orthoflavivirus zikaense` for Zika virus). The log directs
+figures to use `organism` and notes it is stable, being frozen in the
+downloaded record, whereas `species` keeps drifting with ICTV.
+
+`organism` is not in `peaks_annotated` — the log records it "was the only name
+missing from the pipeline output entirely" — so it is read here from the
+GenBank snapshot manifest, `data/genbank_snapshot_261016/MANIFEST.tsv`
+(columns: accession, md5, length, taxid, organism). That file is the upstream
+source: `apply_publication_cutoffs.py --snapshot-manifest` is what copies
+`organism` into the sites table.
+
+The manifest covers all 1,678 library accessions, not just the 391 passing
+sites, so it resolves every Cy5 organism including `citrus` (NC_003547), which
+passes no cutoffs and is therefore absent from the sites table. `species` is
+kept only as a fallback so that nothing is ever unlabeled;
+`display_name_source` makes a fallback visible rather than silent.
+
+Note the figure-inputs directory also contains a `MANIFEST.tsv` — an md5
+checksum list of that directory, written by the step-15 export. It is a
+different file with the same basename and has no `organism` column.
+
+```{r virus-names}
+manifest_file <- "MANIFEST.tsv"   # the GenBank snapshot manifest
+
+manifest_organism <- rep(NA_character_, nrow(summary_df))
+
+if (file.exists(manifest_file)) {
+  manifest <- read.delim(manifest_file, stringsAsFactors = FALSE)
+
+  stopifnot(all(c("accession", "organism") %in% names(manifest)))
+
+  # Match on accession without the version suffix, so NC_003547 and
+  # NC_003547.1 both resolve.
+  manifest_organism <- manifest$organism[
+    match(sub("\\.[0-9]+$", "", summary_df$genome),
+          sub("\\.[0-9]+$", "", manifest$accession))
+  ]
+} else {
+  message("manifest_file not found: ", manifest_file,
+          " - labels will fall back to the species column.")
+}
+
+summary_df <- summary_df %>%
+  mutate(
+    manifest_organism   = manifest_organism,
+    display_name        = dplyr::coalesce(manifest_organism, species),
+    display_name_source = ifelse(is.na(manifest_organism),
+                                 "species column", "snapshot manifest"),
+    # single-line form, used only by the repel fallback
+    point_label = paste0(display_name, "\n", genome)
+  )
+
+summary_df %>% select(Organism, genome, species, display_name,
+                      display_name_source)
+```
+
+Organism names are vernacular, so they are set upright. Set `name_face <-
+"italic"` if you switch the labels back to `species`.
+
+```{r name-face}
+name_face <- "plain"
+```
+
+### Identifying the tile
+
+Stall strength depends on which tile the element sits in, because a tile that
+truncates the functional element reports a lower stall fraction. The figure
+therefore has to say which tile each point is. Two places to put it:
+
+- `tile_in_label = "none"` (default) keeps the plot clean and leaves the tiles
+  to the figure legend. The `tile_caption` chunk below prints a ready-to-paste
+  sentence and a table.
+- `tile_in_label = "accession"` appends the tile to the accession line, e.g.
+  `NC_015843.2 · tile 2 (80-276)`, at the smaller font size.
+
+Tile coordinates come from the re-run, not from the Cy5 sheet's `peak_id`
+string, because two tile windows changed between runs (orsay `0-196` to
+`0-189`, pvyv `160-356` to `160-350`).
+
+```{r tile-label}
+tile_in_label <- "none"   # or "accession"
+
+summary_df <- summary_df %>%
+  mutate(
+    tile_window = paste0(tile_start, "-", tile_end),
+    tile_label  = paste0("tile ", tile_id, " (", tile_window, ")"),
+    accession_line = if (identical(tile_in_label, "accession")) {
+      paste0(genome, " \u00b7 ", tile_label)
+    } else {
+      genome
+    }
+  )
+
+summary_df %>% select(Organism, display_name, genome, tile_id, tile_window)
+```
+
+```{r tile-caption}
+tile_caption <- paste0(
+  "Tiles assayed (196-nt inserts, 80-nt step): ",
+  paste0(summary_df$display_name, ", ", summary_df$genome, ", ",
+         summary_df$tile_label, collapse = "; "),
+  "."
+)
+
+cat(strwrap(tile_caption, width = 78), sep = "\n")
+```
+
+### Label placement
+
+The two label lines are drawn as two `geom_text()` layers, one per font size.
+`geom_text()` does not repel, so label offsets are given explicitly, as a
+fraction of each axis range. Defaults place every label above its point;
+override individual organisms in the `nudge_overrides` list below after looking
+at the figure once.
+
+```{r label-nudges}
+# Organism = c(x_fraction, y_fraction). Negative y puts the label below the
+# point. Defaults below were chosen from the actual coordinates:
+#
+#  - tembusu (0.820, 0.780) and pesti (0.792, 0.775) sit almost on top of each
+#    other, so pesti goes below.
+#  - orsay (0.784, 0.529) then collides with pesti's displaced label, so orsay
+#    goes below as well.
+#  - enamo and citrus are at the left edge and their names are long, so both
+#    are pushed right to stay inside the panel.
+nudge_overrides <- list(
+  Tho     = c( 0.000,  0.075),   # T'Ho virus
+  tembusu = c( 0.000,  0.075),   # Tembusu virus
+  pesti   = c( 0.000, -0.165),   # Porcine pestivirus 1
+  orsay   = c( 0.000, -0.165),   # Orsay virus
+  zikv    = c( 0.000,  0.075),   # Zika virus
+  cfav    = c( 0.000,  0.075),   # Cell fusing agent virus
+  pvyv    = c( 0.000,  0.075),   # Pepper vein yellows virus 5
+  enamo   = c( 0.055,  0.075),   # Grapevine enamovirus 1
+  citrus  = c( 0.090,  0.075)    # Citrus leaf rugose virus
+)
+
+summary_df <- summary_df %>%
+  mutate(nudge_x_frac = 0, nudge_y_frac = 0.075)
+
+for (org in names(nudge_overrides)) {
+  i <- summary_df$Organism == org
+  summary_df$nudge_x_frac[i] <- nudge_overrides[[org]][1]
+  summary_df$nudge_y_frac[i] <- nudge_overrides[[org]][2]
+}
+
+summary_df %>% select(Organism, display_name, genome,
+                      nudge_x_frac, nudge_y_frac)
+```
+
+A displaced label gets a thin leader line back to its point, so a label that
+is not directly above its point is still unambiguous. The thresholds decide
+which points get one.
+
+```{r leader-thresholds}
+seg_y_threshold <- 0.10
+seg_x_threshold <- 0.04
 ```
 
 ## 6. Correlations
@@ -249,6 +499,10 @@ ct_metap
 rho_mean_sf
 ```
 
+The tiles assayed were chosen to span a range of stall fractions (see 8d), so
+these coefficients describe agreement across that range rather than a
+population of randomly chosen tiles.
+
 Spearman rho is 0.75 against mean sf, median sf and `-log10(meta p)` alike,
 because all three put the nine organisms in the same order. Any difference
 between the panels' Pearson r values reflects the shape of the x axis, not
@@ -256,8 +510,8 @@ additional information about the correlation.
 
 ## 7. Plot
 
-One plotting function is used for both panels so the two versions differ only
-in which variable is on the x axis and which is mapped to color.
+The plotting function is parameterized so the x variable, error-bar column,
+color variable and label style can be changed without duplicating the code.
 
 ```{r plot-function}
 # x_var / x_err: columns in summary_df for the x position and its half-width
@@ -267,7 +521,61 @@ in which variable is on the x axis and which is mapped to color.
 plot_resistance <- function(x_var, x_err, color_var,
                             x_lab, color_lab, title, subtitle,
                             cor_label, color_option = "plasma",
-                            show_fit = TRUE) {
+                            show_fit = TRUE,
+                            label_style = c("stacked", "repel")) {
+
+  label_style <- match.arg(label_style)
+
+  # Label positions, as a fraction of each axis range.
+  x_range <- diff(range(merged[[x_var]]))
+  y_range <- diff(range(merged$norm_perc_resistance))
+
+  lab_df <- summary_df
+  lab_df$label_x <- lab_df[[x_var]]     + lab_df$nudge_x_frac * x_range
+  lab_df$label_y <- lab_df$mean_resist  + lab_df$nudge_y_frac * y_range
+
+  # Leader lines for labels that are not sitting directly above their point.
+  # The segment stops at the near edge of the two-line block, not at its
+  # anchor, so it does not run through the text.
+  seg_df <- lab_df[
+    abs(lab_df$nudge_y_frac) > seg_y_threshold |
+    abs(lab_df$nudge_x_frac) > seg_x_threshold, , drop = FALSE]
+
+  seg_df$seg_end_y <- ifelse(
+    seg_df$nudge_y_frac < 0,
+    seg_df$label_y + (line_gap_frac + 0.030) * y_range,  # label below point
+    seg_df$label_y - 0.010 * y_range                     # label above point
+  )
+
+  label_layer <- if (label_style == "stacked") {
+    # Two layers, so each line gets its own font size. The accession sits just
+    # above the point; the virus name sits one line-gap above the accession.
+    list(
+      geom_text(
+        data = lab_df,
+        aes(x = label_x, y = label_y + line_gap_frac * y_range,
+            label = display_name),
+        size = name_pt / .pt, fontface = name_face,
+        color = "grey20", hjust = 0.5, vjust = 0
+      ),
+      geom_text(
+        data = lab_df,
+        aes(x = label_x, y = label_y, label = accession_line),
+        size = accession_pt / .pt,
+        color = "grey45", hjust = 0.5, vjust = 0
+      )
+    )
+  } else {
+    # Fallback: automatic placement, but one font size for the whole label.
+    geom_text_repel(
+      data = summary_df,
+      aes(x = .data[[x_var]], y = mean_resist, label = point_label),
+      size = name_pt / .pt, lineheight = 1.05, color = "grey20",
+      box.padding = 0.5, point.padding = 0.3,
+      min.segment.length = 0, segment.color = "grey70",
+      max.overlaps = Inf
+    )
+  }
 
   fit_layer <- if (show_fit) {
     # Fit on the 9 organism means, matching the reported correlation, rather
@@ -324,27 +632,33 @@ plot_resistance <- function(x_var, x_err, color_var,
 
     scale_color_viridis_c(name = color_lab, option = color_option) +
 
-    # label = organism name + genome accession, on two lines
-    geom_text_repel(
-      data = summary_df,
-      aes(x = .data[[x_var]], y = mean_resist, label = point_label),
-      size = 3.0, lineheight = 0.9, color = "grey20",
-      box.padding = 0.5, point.padding = 0.3,
-      min.segment.length = 0, segment.color = "grey70",
-      max.overlaps = Inf
+    # leader lines, drawn under the labels
+    geom_segment(
+      data = seg_df,
+      aes(x = .data[[x_var]], y = mean_resist,
+          xend = label_x, yend = seg_end_y),
+      linewidth = 0.25, color = "grey65"
     ) +
+
+    # virus name at name_pt, accession below it at accession_pt
+    label_layer +
 
     annotate(
       "text",
       x = min(merged[[x_var]]) + 0.02 * diff(range(merged[[x_var]])),
       y = max(merged$norm_perc_resistance) * 0.98,
       label = cor_label,
-      hjust = 0, vjust = 1, size = 3.6, fontface = "italic"
+      hjust = 0, vjust = 1, size = annot_pt / .pt, fontface = "italic"
     ) +
+
+    # Extra room so labels above the topmost point and below the lowest one
+    # are not clipped.
+    scale_x_continuous(expand = expansion(mult = c(0.08, 0.08))) +
+    scale_y_continuous(expand = expansion(mult = c(0.10, 0.14))) +
 
     labs(x = x_lab, y = "Normalized % Resistance",
          title = title, subtitle = subtitle) +
-    theme_minimal(base_size = 12) +
+    theme_minimal(base_size = base_pt) +
     theme(
       panel.grid.minor = element_blank(),
       plot.title = element_text(face = "bold")
@@ -475,7 +789,59 @@ summary_df %>%
   select(Organism, sd_sf, half_range_sf, mad_sf, mad_over_sd)
 ```
 
-### 8d. meta p-value vs Fisher recombination
+### 8d. Tested tile vs the strongest tile at the same stall position
+
+A stall position can appear on more than one tile, and a tile that truncates
+the functional element reports a lower stall fraction. **Tile choice is part of
+the experimental design here:** for `enamo` the weaker tile was assayed on
+purpose, to place a point at the low end of the stall-fraction range. So where
+the tested tile is not the strongest tile at that position, that is deliberate,
+not a mismatch — the gel and the sequencing describe the same molecule either
+way, which is what makes the comparison valid.
+
+This table records which tile was assayed against the strongest available at
+the same position, so the design is explicit in the output:
+
+- seven of nine were assayed on the strongest tile;
+- tembusu's tile 1 is 3.98 higher in `-log10 p` than the assayed tile 2;
+- `enamo`'s tile 1 gives sf 0.82 and `-log10 p` 36.4, against 0.24 and 11.1 on
+  the assayed tile 2 — which is also why enamo shows `n_reps_passing` = 1 with
+  `low_treated_sf` failures. The truncation effect is large, and it is the
+  reason enamo anchors the low end of the x axis.
+
+One consequence for interpretation. Because the tiles were chosen to span a
+range of stall fractions rather than sampled at random, `r` describes the
+strength of the relationship across the range deliberately covered, not across
+some natural population of tiles. Spreading x on purpose is the right way to
+test whether the two assays track each other, and it does raise `r` relative
+to a random sample — so the figure supports "the two assays agree across this
+range", not "a randomly chosen tile's sf predicts resistance this well". The
+correlation p-value is unaffected by the design, since it is conditional on the
+x values.
+
+```{r tile-vs-best}
+best_at_position <- peaks_all %>%
+  filter(peak_position_id %in% summary_df$peak_position_id) %>%
+  group_by(peak_position_id) %>%
+  slice_min(meta_pvalue, n = 1, with_ties = FALSE) %>%
+  ungroup() %>%
+  transmute(
+    peak_position_id,
+    best_tile      = tile_id,
+    best_nlp       = -log10(meta_pvalue),
+    best_sf        = mean_treated_sf
+  )
+
+summary_df %>%
+  left_join(best_at_position, by = "peak_position_id") %>%
+  mutate(nlp_gap = best_nlp - neg_log10_meta_p) %>%
+  arrange(desc(neg_log10_meta_p)) %>%
+  select(Organism, tested_tile = tile_id,
+         tested_nlp = neg_log10_meta_p, tested_sf = mean_treated_sf,
+         best_tile, best_nlp, best_sf, nlp_gap)
+```
+
+### 8e. meta p-value vs Fisher recombination
 
 Cross-check on the re-run's own replicate combination. These should track each
 other closely; large disagreement means the re-run combines replicates
@@ -490,59 +856,7 @@ summary_df %>%
          neg_log10_meta_p, neg_log10_fisher_p, difference)
 ```
 
-## 9. The second Zika genome
-
-The assay library contains two Zika references. Only `NC_035889.1` has a Cy5
-quantification, because that is the accession the tested tile came from, so
-only that one is plotted above. The block below reports the best tile on the
-other genome for comparison, without adding it to the figure. Copying the
-`NC_035889.1` resistance value onto it would be fabricated data, and it would
-also pull the fit, since the two points would sit at the same y with different
-x.
-
-```{r zika-second}
-zika_species <- "Orthoflavivirus zikaense"
-
-zika_best <- peaks_all %>%
-  filter(species == zika_species) %>%
-  mutate(genome = sub("\\|.*$", "", accession)) %>%
-  group_by(genome) %>%
-  slice_min(meta_pvalue, n = 1, with_ties = FALSE) %>%
-  ungroup() %>%
-  mutate(neg_log10_meta_p = -log10(meta_pvalue)) %>%
-  select(genome, peak_id, tile_id, meta_pvalue, neg_log10_meta_p,
-         mean_treated_sf, stall_site_rank, n_reps_passing, any_hit) %>%
-  arrange(meta_pvalue)
-
-zika_best
-```
-
-If the second genome should still appear as a reference line rather than a
-data point, this adds it to the figure without implying a resistance
-measurement. The line sits at that tile's mean stall fraction:
-
-```{r zika-second-annotation, fig.width=8.5, fig.height=6.5, warning=FALSE, message=FALSE}
-zika_other <- zika_best %>%
-  filter(genome != "NC_035889.1") %>%
-  slice(1)
-
-p_sf_annot <- p_sf +
-  geom_vline(
-    xintercept = zika_other$mean_treated_sf,
-    linetype = "dashed", color = "grey50", linewidth = 0.5
-  ) +
-  annotate(
-    "text",
-    x = zika_other$mean_treated_sf,
-    y = min(merged$norm_perc_resistance),
-    label = paste0("zikv ", zika_other$genome, " best tile\n(no Cy5 quant)"),
-    hjust = -0.05, vjust = 0, size = 3, color = "grey40"
-  )
-
-p_sf_annot
-```
-
-## 10. Save to file
+## 9. Save to file
 
 ```{r save}
 save_all <- function(plot, stem, width = 8.5, height = 6.5) {
@@ -555,3 +869,9 @@ save_all(p_sf, "resistance_vs_mean_sf_20261105")
 ```
 
 SVG export requires the `svglite` package; PNG and PDF need no extra package.
+
+Export dimensions determine the physical size of the 7 pt text. The default
+8.5 x 6.5 in is sized for a full-width figure on an 8.5 x 11 in page. If the
+figure is going into a column or a multi-panel layout, change `width` and
+`height` here rather than scaling the exported file, which would change the
+effective font size.
