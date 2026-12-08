@@ -1,0 +1,703 @@
+---
+title: "viromelib — stall site distributions (v2, orderedRef, known6cm)"
+output:
+  html_document:
+    self_contained: true
+    toc: true
+    toc_float: true
+params:
+  input_dir: "~/Desktop/viromelib/figures/distributions/inputs"
+  outdir: "~/Desktop/viromelib/figures/distributions/plots/20261114_v2"
+---
+
+Builds the composition and stall-fraction (SF) figures from the published site list.
+
+| section | what it shows |
+|---|---|
+| 3 | counts of stall sites by CM class, viral family, host, and the family x CM and host x CM cross-tabs |
+| 4 | the focused comparison: Flaviviridae vs Solemoviridae vs Tombusviridae |
+| 5 | SF distributions (box + jitter) by family, CM class and host |
+| 6 | **confound check**: SF against stall position in the tile, for every grouping. Read before section 5 |
+| 7 | SF re-taken from the tile with the most sequence after the stall (needs `tile_rows.csv`) |
+| 8 | sensitivity: site counts at a non-zero merge distance, and the 4 sites at risk from the tile-assignment issue |
+
+Each figure is written as PDF and SVG, and each underlying table as CSV, into `OUTDIR`.
+
+**Changes from v1**
+
+1. The duplicated `organism` column is now actually removed. In v1, `read_csv` renamed the two copies
+   to `organism...N`, so the duplicate check found nothing and no `organism` column existed.
+2. A CM hit is no longer "any non-empty value". Values `FALSE`, `False`, `0`, `nan`, `NA`, `none` and
+   empty count as no hit. The distinct values of each CM column are printed for checking.
+3. `with_n()` kept the group order. In v1 it rebuilt the factor alphabetically, which undid every
+   `fct_reorder()` and the CM-class order.
+4. Host comes from records: `host_from_records.py` (cluster) reads the GenBank `/host` qualifier from the
+   dated snapshot and Virus-Host DB, places both on the dated taxdump, and reports per accession whether
+   they agree. Groups are plain words (`host_broad`: Plant, Vertebrate, Invertebrate, Fungus, ...;
+   `host_fine`: Human, Bird, Insect, ...), chosen by `HOST_LEVEL`. A host found in both a vertebrate and
+   an arthropod is shown as `Invertebrate + Vertebrate`. The hand-written family table is used only where
+   neither source has a host, and those sites are labelled and listed in `host_review.csv`.
+5. The confound check runs for every grouping (family, focus families, CM class, host), not only family.
+6. New sections 7 and 8.
+
+**Why section 6 exists.** `treated_sf = stall reads in a 3-nt window / all reads assigned to the tile`,
+so the denominator shrinks as the stall moves toward the tile's 3' end. Over the 55 stalls called in
+two or more tiles, SF is higher in the tile with less sequence after the stall in 42 of 55 (sign test
+p = 1.1e-4, median ratio 1.29). A difference in SF between groups can therefore be tiling geometry.
+
+**Site list caveat (2026-11-13).** If RZ changes the tile-assignment rule in filterPeaks v7.3, 391 sites
+become 387. Section 8 lists which groups contain the 4 sites. Re-knit after any pipeline re-run.
+
+```{r setup, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(glue)
+library(svglite)
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+```
+
+## 1. Config and load
+
+```{r config}
+INPUT_DIR <- params$input_dir
+SITES_CSV <- file.path(INPUT_DIR, "261019_re-run_viromelib_orderedRef_orderedRef.known6cm.sites.csv")
+TAX_CSV   <- file.path(INPUT_DIR, "virus_taxonomy_261019.csv")
+# Optional. Used in section 7 only; the section is skipped if the file is absent.
+TILE_ROWS_CSV <- file.path(INPUT_DIR, "261019_re-run_viromelib_orderedRef_orderedRef.known6cm.tile_rows.csv")
+# Host per accession from host_from_records.py (GenBank /host + Virus-Host DB, one taxdump).
+# NA or a missing file = fall back to the hand-written family defaults only.
+HOST_MAP_CSV <- file.path(INPUT_DIR, "host_by_accession_261114.tsv")
+
+OUTDIR <- path.expand(params$outdir)
+dir.create(OUTDIR, recursive = TRUE, showWarnings = FALSE)
+
+FIG_W <- 9
+FIG_H <- 6
+MIN_GROUP_N <- 5          # groups smaller than this are pooled into "Other (small groups)"
+HOST_LEVEL  <- "broad"    # "broad" (plant / vertebrate / invertebrate / fungus) or "fine"
+# Plots: a site whose virus has several host groups (e.g. a flavivirus with vertebrate and arthropod hosts)
+# is drawn once in EACH of its groups, so host bar totals exceed the number of sites. Statistical tests on
+# host use single-host sites only, because a test cannot compare groups that share sites.
+MERGE_NT    <- 3          # section 8: sites on one accession within this many nt count as one
+
+FOCUS_FAMILIES <- c("Flaviviridae", "Solemoviridae", "Tombusviridae")
+
+# Sites lost if the tile-assignment rule changes (MEMO_tile_assignment_261113.md, section 7).
+AT_RISK_SITES <- c("NC_027926.1|6603-7236_3UTR|site1",
+                   "NC_024709.1|32513-33429_3UTR|site0",
+                   "NC_076795.1|2009-2553_inferred_3UTR|site0",
+                   "NC_076854.1|11074-11833_3UTR|site1")
+
+# CM models known before this study (same set and priority as the rank plot).
+CM_COLS <- c(
+  class1a  = "CL_Class_1a_xrRNA_final.cm_hit",
+  class1b  = "CL_Class_1b_xrRNA_final.cm_hit",
+  class2   = "CL_Class_2_xrRNA_final.cm_hit",
+  class3   = "cl3_NAR_2025.align.mpkadded.edited.confident.dedup.IDcurated.SS_cons.cm_hit",
+  class4   = "class4_cl4_v9_20260824.cm_hit",
+  dumbbell = "dumbbell_RF00525.cm_hit"
+)
+CLASS4_FALLBACK <- "cl4.cm_hit"
+cm_labels <- c(class1a = "Class 1a", class1b = "Class 1b", class2 = "Class 2",
+               class3 = "Class 3", class4 = "Class 4", dumbbell = "Dumbbell", no_hit = "No hit")
+cm_colors <- c("Class 1a" = "#7D80DA", "Class 1b" = "#150578", "Class 2" = "#7FDEFF",
+               "Class 3" = "#9CBFA7", "Class 4" = "#EA9010", "Dumbbell" = "#8C564B",
+               "No hit" = "#8C8C8C")
+```
+
+```{r load}
+# name_repair = "minimal" keeps duplicated header names as they are, so they can be found and dropped.
+sites <- suppressWarnings(read_csv(SITES_CSV, show_col_types = FALSE, name_repair = "minimal"))
+
+dup <- unique(names(sites)[duplicated(names(sites))])
+for (nm in dup) {
+  copies <- sites[, names(sites) == nm, drop = FALSE]
+  same <- all(map_lgl(copies[-1], ~ identical(as.character(.x), as.character(copies[[1]]))))
+  cat(glue("duplicated column '{nm}': {ncol(copies)} copies, identical values: {same}"), "\n")
+  stopifnot("duplicated columns differ in content; inspect before dropping" = same)
+}
+sites <- sites[, !duplicated(names(sites))]
+
+cat("rows:", nrow(sites), " columns:", ncol(sites), "\n\n")
+print(names(sites))
+```
+
+```{r pick-columns}
+pick_first <- function(candidates, what) {
+  hit <- candidates[candidates %in% names(sites)][1]
+  cat(glue("{what}: {if (is.na(hit)) 'NOT FOUND' else hit}"), "\n")
+  hit
+}
+SF_COL   <- pick_first(c("median_treated_sf", "median_sf", "treated_sf", "median_treated_SF", "sf"),
+                       "stall fraction column")
+REPS_COL <- pick_first(c("n_reps_passing", "n_reps"), "replicate column")
+GPOS_COL <- pick_first(c("stall_site_genomic_position"), "genomic position column")
+SITE_COL <- pick_first(c("site_id"), "site id column")
+stopifnot("no stall-fraction column found; set SF_COL by hand" = !is.na(SF_COL))
+stopifnot("tile_start, tile_end and stall_position are required" =
+            all(c("tile_start", "tile_end", "stall_position") %in% names(sites)))
+```
+
+## 2. Derive the grouping columns
+
+```{r cm-class}
+cmc <- CM_COLS
+if (!(cmc[["class4"]] %in% names(sites)) && CLASS4_FALLBACK %in% names(sites))
+  cmc[["class4"]] <- CLASS4_FALLBACK
+
+NO_HIT_VALUES <- c("", "nan", "na", "none", "false", "0", "no", "null")
+is_hit <- function(x) {
+  v <- str_trim(str_to_lower(as.character(x)))
+  !is.na(v) & !(v %in% NO_HIT_VALUES)
+}
+
+for (k in names(cmc)) {
+  col <- cmc[[k]]
+  if (col %in% names(sites)) {
+    sites[[paste0("hit_", k)]] <- is_hit(sites[[col]])
+    vals <- head(sort(unique(as.character(sites[[col]]))), 5)
+    cat(glue("{k}: {sum(sites[[paste0('hit_', k)]])} hits; first distinct values: ",
+             "{paste(ifelse(is.na(vals), 'NA', vals), collapse = ' | ')}"), "\n")
+  } else {
+    sites[[paste0("hit_", k)]] <- FALSE
+    cat(glue("{k}: column {col} NOT FOUND, counted as no hit"), "\n")
+  }
+}
+other_cm <- setdiff(grep("cm_hit$", names(sites), value = TRUE), cmc)
+if (length(other_cm))
+  cat("\nCM columns present but not used:", paste(other_cm, collapse = ", "), "\n")
+
+sites <- sites %>% mutate(
+  n_cm_hits = rowSums(across(starts_with("hit_"))),
+  cm_key = case_when(
+    hit_class1a ~ "class1a", hit_class1b ~ "class1b", hit_class2 ~ "class2",
+    hit_class3  ~ "class3",  hit_class4  ~ "class4", hit_dumbbell ~ "dumbbell",
+    TRUE ~ "no_hit"))
+cat("\nsites with hits to more than one CM (labelled by priority):", sum(sites$n_cm_hits > 1), "\n")
+```
+
+```{r taxonomy-and-position}
+tax <- if (file.exists(TAX_CSV)) {
+  read_csv(TAX_CSV, show_col_types = FALSE) %>%
+    select(plain_accession = accession, family_tax = any_of("family"),
+           organism_tax = any_of("organism")) %>%
+    distinct(plain_accession, .keep_all = TRUE)
+} else tibble(plain_accession = character())
+if (!"family_tax"   %in% names(tax)) tax$family_tax   <- NA_character_
+if (!"organism_tax" %in% names(tax)) tax$organism_tax <- NA_character_
+if (!"family"   %in% names(sites)) sites$family   <- NA_character_
+if (!"organism" %in% names(sites)) sites$organism <- NA_character_
+
+d <- sites %>%
+  mutate(plain_accession = str_extract(accession, "^[^|]+"),
+         tile_len       = tile_end - tile_start,
+         pos_in_tile    = stall_position - tile_start,
+         frac_in_tile   = pos_in_tile / tile_len,
+         nt_after_stall = tile_end - stall_position,
+         stall_outside_tile = pos_in_tile < 0 | pos_in_tile > tile_len,
+         site_key       = if (!is.na(SITE_COL)) .data[[SITE_COL]] else paste(accession, stall_position),
+         sf             = suppressWarnings(as.numeric(.data[[SF_COL]]))) %>%
+  left_join(tax, by = "plain_accession") %>%
+  mutate(
+    family   = coalesce(na_if(na_if(as.character(family), "nan"), ""), family_tax, "Unknown"),
+    organism = coalesce(na_if(as.character(organism), ""), organism_tax, plain_accession),
+    cm_class = factor(unname(cm_labels[cm_key]), levels = unname(cm_labels))
+  ) %>%
+  select(-family_tax, -organism_tax)
+
+cat(nrow(d), "sites;", n_distinct(d$plain_accession), "accessions;",
+    sum(!is.na(d$sf)), "with a stall fraction\n")
+if (!is.na(REPS_COL)) print(table(d[[REPS_COL]], dnn = "replicates passing"))
+cat("\nstalls outside their own tile (stall_position before tile_start or after tile_end):",
+    sum(d$stall_outside_tile), "\n")
+if (any(d$stall_outside_tile))
+  print(d %>% filter(stall_outside_tile) %>%
+          select(accession, tile_start, tile_end, stall_position, pos_in_tile) %>% as.data.frame())
+```
+
+```{r host-mapping}
+# Host is not a pipeline output. Layers, later overriding earlier:
+#   1. HOST_BY_FAMILY     hand-written family default, NOT sourced; used only when layer 3 has no host
+#   2. HOST_BY_ACCESSION  hand-written per-accession override (from the handoff)
+#   3. HOST_MAP_CSV       host_from_records.py output: GenBank /host and Virus-Host DB, with
+#                         host_confidence = agree / vhdb_only / genbank_only / conflict / none
+# A site needs review if its host comes from layer 1, or layer 3 reports conflict, or genbank_only from
+# a record that looks metagenome-derived (sample_host_flag).
+HOST_BY_FAMILY <- tribble(
+  ~family,            ~host_broad_fam, ~mixed,
+  "Flaviviridae",     "Vertebrate",    TRUE,   # also insect-specific flaviviruses, Jingmen group
+  "Togaviridae",      "Vertebrate",    TRUE,   # alphaviruses cycle in mosquitoes; insect-only members
+  "Nodaviridae",      "Invertebrate",  TRUE,   # Alphanodavirus insects, Betanodavirus fish
+  "Botourmiaviridae", "Fungus",        TRUE,   # Ourmiavirus infects plants
+  "Narnaviridae",     "Fungus",        TRUE,   # also protists, oomycetes
+  "Solemoviridae",    "Plant",         FALSE,
+  "Tombusviridae",    "Plant",         FALSE,
+  "Luteoviridae",     "Plant",         FALSE,
+  "Benyviridae",      "Plant",         FALSE,
+  "Secoviridae",      "Plant",         FALSE,
+  "Potyviridae",      "Plant",         FALSE,
+  "Virgaviridae",     "Plant",         FALSE,
+  "Bromoviridae",     "Plant",         FALSE,
+  "Closteroviridae",  "Plant",         FALSE,
+  "Hypoviridae",      "Fungus",        FALSE,
+  "Astroviridae",     "Vertebrate",    FALSE,
+  "Caliciviridae",    "Vertebrate",    FALSE,
+  "Coronaviridae",    "Vertebrate",    FALSE,
+  "Dicistroviridae",  "Invertebrate",  FALSE,
+  "Iflaviridae",      "Invertebrate",  FALSE
+)
+
+# host_fine may be left NA; it then falls back to host_broad.
+HOST_BY_ACCESSION <- tribble(
+  ~plain_accession, ~host_broad_acc, ~host_fine_acc,
+  "NC_012532.1",    "Vertebrate",    "Primate",       # Zika virus
+  "NC_015843.2",    "Vertebrate",    "Bird",          # Tembusu virus
+  "NC_034223.1",    "Invertebrate",  "Tick",          # Jingmen tick virus
+  "NC_024077.1",    "Invertebrate",  "Nematode"       # Soybean cyst nematode virus 5
+)
+
+d <- d %>%
+  left_join(HOST_BY_FAMILY, by = "family") %>%
+  left_join(HOST_BY_ACCESSION, by = "plain_accession")
+
+if (!is.na(HOST_MAP_CSV) && file.exists(HOST_MAP_CSV)) {
+  hm <- read_tsv(HOST_MAP_CSV, show_col_types = FALSE, col_types = cols(.default = "c")) %>%
+    transmute(plain_accession = str_remove(plain_accession, "\\..*$"),
+              host_broad_cur = na_if(host_broad, ""), host_fine_cur = na_if(host_fine, ""),
+              host_fine_all_cur = if ("host_fine_all" %in% names(.)) na_if(host_fine_all, "") else NA_character_,
+              host_confidence, sample_host_flag = sample_host_flag %in% c("True", "TRUE", "true"))
+  d <- d %>% mutate(acc_nover = str_remove(plain_accession, "\\..*$")) %>%
+    left_join(hm, by = c("acc_nover" = "plain_accession")) %>% select(-acc_nover)
+  cat("host table read:", HOST_MAP_CSV, "(", nrow(hm), "rows )\n")
+  print(table(d$host_confidence, useNA = "ifany", dnn = "host_confidence (sites)"))
+} else {
+  cat("no host table; family defaults only\n")
+  d <- d %>% mutate(host_broad_cur = NA_character_, host_fine_cur = NA_character_,
+                    host_fine_all_cur = NA_character_,
+                    host_confidence = NA_character_, sample_host_flag = FALSE)
+}
+
+d <- d %>% mutate(
+  host_source = case_when(!is.na(host_broad_cur) ~ paste0("records (", host_confidence, ")"),
+                          !is.na(host_broad_acc) ~ "HOST_BY_ACCESSION",
+                          !is.na(host_broad_fam) ~ "family default",
+                          TRUE ~ "unmapped"),
+  host_broad  = coalesce(host_broad_cur, host_broad_acc, host_broad_fam, "Unknown"),
+  host_fine   = coalesce(host_fine_cur, host_fine_acc, host_broad),
+  needs_review = host_source %in% c("unmapped", "family default") |
+                 coalesce(host_confidence == "conflict", FALSE) |
+                 coalesce(host_confidence == "genbank_only" & sample_host_flag, FALSE),
+  host_fine_all = coalesce(host_fine_all_cur, host_fine),
+  # host_group: one label per site (multi-host joined with " + "), used for the statistics.
+  # host_split: the same groups, split into one row per group by expand_hosts(), used for the plots.
+  host_group  = if (HOST_LEVEL == "fine") host_fine else host_broad,
+  host_split  = if (HOST_LEVEL == "fine") host_fine_all else host_broad,
+  multi_host  = str_detect(host_split, fixed(" + "))
+) %>% select(-ends_with("_cur"), -ends_with("_acc"), -host_broad_fam)
+
+expand_hosts <- function(df) df %>% separate_rows(host_split, sep = " \\+ ") %>%
+  rename(host_one = host_split)
+cat("sites with more than one host group:", sum(d$multi_host), "\n")
+
+cat("host level used:", HOST_LEVEL, "\n")
+cat("one label per site:\n"); print(table(d$host_group))
+cat("\none row per site and host group (plots):\n"); print(table(expand_hosts(d)$host_one))
+cat("\nhost source:\n"); print(table(d$host_source))
+cat("\nsites flagged for host review:", sum(d$needs_review),
+    "on", n_distinct(d$plain_accession[d$needs_review]), "accessions\n")
+unmapped <- d %>% filter(host_source == "unmapped") %>% count(family, sort = TRUE)
+if (nrow(unmapped)) { cat("\nfamilies with no host mapping:\n"); print(as.data.frame(unmapped)) }
+
+# One row per accession with the host used and where it came from; the rows with needs_review = TRUE
+# are the ones to check by hand before the host figures are final.
+host_template <- d %>%
+  group_by(plain_accession, organism, family) %>%
+  summarise(n_sites = n(), host_source = first(host_source), needs_review = any(needs_review),
+            host_broad = first(host_broad), host_fine = first(host_fine), .groups = "drop") %>%
+  arrange(desc(needs_review), family, organism)
+write_csv(host_template, file.path(OUTDIR, "host_review.csv"))
+cat("\nwrote host_review.csv:", nrow(host_template), "accessions,",
+    sum(host_template$needs_review), "flagged for review\n")
+```
+
+```{r helpers}
+# Pool groups with fewer than n_min sites.
+pool_small <- function(x, n_min = MIN_GROUP_N, other = "Other (small groups)") {
+  keep <- names(which(table(x) >= n_min))
+  out <- ifelse(x %in% keep, as.character(x), other)
+  lev <- if (is.factor(x)) intersect(levels(x), keep) else sort(keep)
+  factor(out, levels = c(lev, if (other %in% out) other))
+}
+
+# Add "(n=...)" to each label, keeping the existing level order.
+with_n <- function(x) {
+  x <- droplevels(as.factor(x))
+  tab <- table(x)
+  lab <- paste0(levels(x), "\n(n=", as.integer(tab[levels(x)]), ")")
+  factor(lab[as.integer(x)], levels = lab)
+}
+
+save_fig <- function(p, name, w = FIG_W, h = FIG_H) {
+  ggsave(file.path(OUTDIR, paste0(name, ".pdf")), p, width = w, height = h, device = cairo_pdf)
+  ggsave(file.path(OUTDIR, paste0(name, ".svg")), p, width = w, height = h)
+  invisible(p)
+}
+
+theme_vl <- theme_classic(base_size = 12) +
+  theme(plot.title = element_text(size = 12, face = "bold"),
+        plot.subtitle = element_text(size = 9, colour = "grey40"),
+        panel.grid.major.y = element_line(colour = "#F0F0F0", linewidth = 0.3))
+
+# Box plot of a value by group, points coloured by CM class.
+box_by <- function(df, grp, y, title, subtitle = NULL, ylab = "stall fraction", angle = 35) {
+  ggplot(df, aes(with_n(.data[[grp]]), .data[[y]])) +
+    geom_boxplot(width = 0.6, outlier.shape = NA, fill = "grey92") +
+    geom_jitter(aes(colour = cm_class), width = 0.12, height = 0, size = 1.3, alpha = 0.75) +
+    scale_colour_manual(values = cm_colors, name = "CM class", drop = TRUE) +
+    labs(title = title, subtitle = subtitle, x = NULL, y = ylab) +
+    theme_vl + theme(axis.text.x = element_text(angle = angle, hjust = if (angle) 1 else 0.5))
+}
+```
+
+## 3. Counts: where the stall sites are
+
+```{r counts-cm, fig.width=9, fig.height=5}
+cm_counts <- d %>% group_by(cm_class) %>%
+  summarise(n_sites = n(), n_accessions = n_distinct(plain_accession), .groups = "drop")
+knitr::kable(cm_counts)
+write_csv(cm_counts, file.path(OUTDIR, "counts_by_cm_class.csv"))
+
+p1 <- ggplot(cm_counts, aes(cm_class, n_sites, fill = cm_class)) +
+  geom_col(width = 0.7) +
+  geom_text(aes(label = n_sites), vjust = -0.4, size = 3.4) +
+  scale_fill_manual(values = cm_colors, guide = "none") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.08))) +
+  labs(title = glue("Stall sites by CM class ({nrow(d)} sites)"),
+       subtitle = "one class per site, by the priority 1a > 1b > 2 > 3 > 4 > dumbbell",
+       x = NULL, y = "stall sites") +
+  theme_vl
+save_fig(p1, "counts_by_cm_class", h = 5); p1
+```
+
+```{r counts-family, fig.width=9, fig.height=7}
+fam_counts <- d %>% group_by(family) %>%
+  summarise(n_sites = n(), n_accessions = n_distinct(plain_accession), .groups = "drop") %>%
+  arrange(desc(n_sites))
+write_csv(fam_counts, file.path(OUTDIR, "counts_by_family.csv"))
+
+p2 <- fam_counts %>%
+  mutate(family = fct_reorder(family, n_sites)) %>%
+  ggplot(aes(n_sites, family)) +
+  geom_col(fill = "grey40", width = 0.7) +
+  geom_text(aes(label = n_sites), hjust = -0.25, size = 3) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.08))) +
+  labs(title = glue("Stall sites by viral family ({nrow(d)} sites, {nrow(fam_counts)} families)"),
+       x = "stall sites", y = NULL) +
+  theme_vl
+save_fig(p2, "counts_by_family", h = max(5, 0.22 * nrow(fam_counts))); p2
+```
+
+```{r counts-family-cm, fig.width=10, fig.height=7}
+top_fam <- fam_counts %>% slice_head(n = 15) %>% pull(family)
+write_csv(d %>% count(family, cm_class, name = "n_sites"),
+          file.path(OUTDIR, "counts_family_by_cm_class.csv"))
+
+p3 <- d %>% filter(family %in% top_fam) %>% count(family, cm_class, name = "n_sites") %>%
+  mutate(family = fct_reorder(family, n_sites, sum)) %>%
+  ggplot(aes(n_sites, family, fill = cm_class)) +
+  geom_col(width = 0.75) +
+  scale_fill_manual(values = cm_colors, name = "CM class") +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.04))) +
+  labs(title = "CM class composition by family (top 15 families)", x = "stall sites", y = NULL) +
+  theme_vl
+save_fig(p3, "counts_family_by_cm_class", w = 10, h = 7); p3
+```
+
+```{r counts-host-cm, fig.width=9, fig.height=5}
+host_cm <- expand_hosts(d) %>% count(host_one, cm_class, name = "n_sites")
+write_csv(host_cm, file.path(OUTDIR, "counts_host_by_cm_class.csv"))
+write_csv(d %>% count(host_group, name = "n_sites"), file.path(OUTDIR, "counts_host_one_label_per_site.csv"))
+
+p3b <- host_cm %>%
+  mutate(host_one = fct_reorder(host_one, n_sites, sum)) %>%
+  ggplot(aes(n_sites, host_one, fill = cm_class)) +
+  geom_col(width = 0.7) +
+  scale_fill_manual(values = cm_colors, name = "CM class") +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.04))) +
+  labs(title = glue("Stall sites by host group ({HOST_LEVEL}) and CM class"),
+       subtitle = glue("a site with several host groups is counted in each ({sum(d$multi_host)} such sites; ",
+                       "bar total {sum(host_cm$n_sites)} vs {nrow(d)} sites); ",
+                       "{sum(d$needs_review)} sites flagged for host review"),
+       x = "stall sites", y = NULL) +
+  theme_vl
+save_fig(p3b, "counts_host_by_cm_class", h = 5); p3b
+```
+
+## 4. The focused family comparison
+
+```{r focus, fig.width=9, fig.height=5}
+foc <- d %>% filter(family %in% FOCUS_FAMILIES) %>%
+  mutate(family = factor(family, levels = FOCUS_FAMILIES))
+cat("sites in the focus families:", nrow(foc), "of", nrow(d), "\n")
+print(foc %>% count(family, cm_class) %>%
+        pivot_wider(names_from = cm_class, values_from = n, values_fill = 0) %>% as.data.frame())
+write_csv(foc %>% select(-starts_with("hit_")), file.path(OUTDIR, "focus_families_sites.csv"))
+
+p4 <- foc %>% count(family, cm_class) %>%
+  ggplot(aes(family, n, fill = cm_class)) +
+  geom_col(width = 0.7) +
+  scale_fill_manual(values = cm_colors, name = "CM class") +
+  labs(title = "Flaviviridae vs Solemoviridae vs Tombusviridae",
+       subtitle = "stall sites and their CM class", x = NULL, y = "stall sites") +
+  theme_vl
+save_fig(p4, "focus_families_cm_composition", h = 5); p4
+```
+
+```{r focus-sf, fig.width=8, fig.height=5}
+p5 <- box_by(foc %>% filter(!is.na(sf)), "family", "sf",
+             "Stall fraction by family (focus set)",
+             glue("column: {SF_COL}. See section 6 before interpreting differences"), angle = 0)
+save_fig(p5, "focus_families_sf", w = 8, h = 5); p5
+```
+
+## 5. Distributions of stall fraction
+
+```{r sf-groups}
+OTHER <- "Other (small groups)"
+other_last <- function(f) if (OTHER %in% levels(f)) fct_relevel(f, OTHER, after = Inf) else f
+dd <- d %>% filter(!is.na(sf)) %>%
+  mutate(family_grp = other_last(fct_reorder(pool_small(family), sf, median)),
+         cm_grp     = pool_small(cm_class),
+         host_grp   = other_last(fct_reorder(pool_small(host_group), sf, median)))
+# one row per site and host group, for the host plots
+ddh <- expand_hosts(dd) %>%
+  mutate(host_one = other_last(fct_reorder(pool_small(host_one), sf, median)))
+```
+
+```{r sf-by-family, fig.width=10, fig.height=6}
+p6 <- box_by(dd, "family_grp", "sf", "Stall fraction by viral family",
+             glue("groups with n < {MIN_GROUP_N} pooled; points are individual sites"))
+save_fig(p6, "sf_by_family", w = 10, h = 6); p6
+```
+
+```{r sf-by-cm, fig.width=9, fig.height=5}
+p7 <- box_by(dd, "cm_grp", "sf", "Stall fraction by CM class", angle = 0)
+save_fig(p7, "sf_by_cm_class", h = 5); p7
+```
+
+```{r sf-by-host, fig.width=9, fig.height=5}
+p8 <- box_by(ddh, "host_one", "sf", glue("Stall fraction by host group ({HOST_LEVEL})"),
+             glue("a site with several host groups appears in each ({sum(dd$multi_host)} sites); ",
+                  "host from GenBank /host + Virus-Host DB"), angle = 0)
+save_fig(p8, "sf_by_host_group", h = 5); p8
+```
+
+```{r sf-summary-table}
+summ <- function(df, grouping, grp) df %>% group_by(grouping = grouping, group = as.character(.data[[grp]])) %>%
+  summarise(n = n(), median = median(sf), q25 = quantile(sf, .25), q75 = quantile(sf, .75),
+            min = min(sf), max = max(sf), median_nt_after_stall = median(nt_after_stall), .groups = "drop")
+sf_summary <- bind_rows(summ(dd, "family", "family_grp"), summ(dd, "cm_class", "cm_grp"),
+                        summ(ddh, "host (multi-host sites in each group)", "host_one")) %>%
+  mutate(across(median:max, ~ round(.x, 4)))
+write_csv(sf_summary, file.path(OUTDIR, "sf_summary_by_group.csv"))
+knitr::kable(sf_summary)
+```
+
+## 6. Confound check: stall fraction depends on position within the tile
+
+For each grouping: (a) do the groups differ in SF (Kruskal-Wallis), (b) do they differ in
+`nt_after_stall` (Kruskal-Wallis), (c) does the grouping still explain SF after adjusting for position
+(rank regression, F test of the group term). A group difference in SF is safe to report as biology when
+(b) is not significant, or when (c) is.
+
+```{r confound-scatter, fig.width=8, fig.height=5}
+p9 <- ggplot(dd, aes(nt_after_stall, sf)) +
+  geom_point(aes(colour = cm_class), size = 1.5, alpha = 0.75) +
+  geom_smooth(method = "loess", se = TRUE, colour = "grey20", linewidth = 0.6) +
+  scale_colour_manual(values = cm_colors, name = "CM class") +
+  labs(title = "Stall fraction vs sequence remaining after the stall in its tile",
+       subtitle = "a downward trend is the denominator effect, not biology",
+       x = "nt between the stall and the tile 3' end", y = "stall fraction") +
+  theme_vl
+save_fig(p9, "confound_sf_vs_nt_after_stall", w = 8, h = 5); p9
+
+ct <- suppressWarnings(cor.test(dd$nt_after_stall, dd$sf, method = "spearman"))
+cat(glue("Spearman rho = {round(ct$estimate, 3)}, p = {signif(ct$p.value, 3)}, n = {nrow(dd)}"), "\n")
+```
+
+```{r confound-tests}
+confound_test <- function(df, grp, label) {
+  df <- df %>% filter(!is.na(.data[[grp]])) %>% mutate(g = droplevels(as.factor(.data[[grp]])))
+  if (nlevels(df$g) < 2) return(tibble(grouping = label, n = nrow(df), n_groups = nlevels(df$g)))
+  kw_sf  <- kruskal.test(sf ~ g, data = df)
+  kw_pos <- kruskal.test(nt_after_stall ~ g, data = df)
+  m0 <- lm(rank(sf) ~ rank(nt_after_stall), data = df)
+  m1 <- lm(rank(sf) ~ rank(nt_after_stall) + g, data = df)
+  a  <- anova(m0, m1)
+  tibble(grouping = label, n = nrow(df), n_groups = nlevels(df$g),
+         p_sf_differs = kw_sf$p.value, p_position_differs = kw_pos$p.value,
+         p_group_after_position = a$`Pr(>F)`[2])
+}
+confound <- bind_rows(
+  confound_test(dd, "family_grp", "family (pooled)"),
+  confound_test(dd %>% filter(family %in% FOCUS_FAMILIES), "family", "focus families"),
+  confound_test(dd, "cm_grp", "CM class (pooled)"),
+  confound_test(dd %>% filter(!multi_host), "host_grp", glue("host, {HOST_LEVEL}, single-host sites"))
+) %>% mutate(across(starts_with("p_"), ~ signif(.x, 3)))
+write_csv(confound, file.path(OUTDIR, "confound_tests.csv"))
+knitr::kable(confound)
+```
+
+```{r confound-by-group, fig.width=10, fig.height=5}
+p10 <- box_by(dd %>% mutate(family_pos = other_last(fct_reorder(family_grp, nt_after_stall, median))),
+              "family_pos", "nt_after_stall",
+              "Do the family groups differ in stall position within the tile?",
+              "if these boxes differ, the SF differences in section 5 are partly geometry",
+              ylab = "nt after the stall")
+save_fig(p10, "confound_position_by_family", w = 10, h = 5); p10
+
+p10b <- box_by(ddh, "host_one", "nt_after_stall",
+               "Do the host groups differ in stall position within the tile?",
+               ylab = "nt after the stall", angle = 0)
+save_fig(p10b, "confound_position_by_host", h = 5); p10b
+```
+
+```{r position-matched, fig.width=8, fig.height=5}
+BAND <- c(60, 160)    # nt after the stall; widen or narrow to trade bias against n
+mm <- dd %>% filter(between(nt_after_stall, BAND[1], BAND[2])) %>%
+  mutate(family_mm = other_last(fct_reorder(pool_small(family, n_min = 3), sf, median)))
+cat(glue("position-matched subset: {nrow(mm)} of {nrow(dd)} sites with ",
+         "{BAND[1]}-{BAND[2]} nt after the stall"), "\n")
+
+p11 <- box_by(mm, "family_mm", "sf", "Stall fraction by family, position-matched",
+              glue("only stalls with {BAND[1]}-{BAND[2]} nt of tile after them; groups n < 3 pooled"))
+save_fig(p11, "sf_by_family_position_matched", w = 8, h = 5); p11
+```
+
+## 7. SF from the tile with the most sequence after the stall
+
+One of the reporting options in the memo: take each site's SF from the tile where it is most interior,
+rather than from the representative row (lowest q, then replicates, then highest SF), which tends to pick
+the most inflated tile. Only sites seen through two or more published tile rows can change. This section
+shows whether the group comparisons depend on that choice; it does not settle decision 1.
+
+```{r interior-sf}
+has_tiles <- file.exists(TILE_ROWS_CSV)
+if (!has_tiles) cat("tile_rows.csv not found at", TILE_ROWS_CSV, "- section skipped\n")
+```
+
+```{r interior-sf-compute, eval=has_tiles, fig.width=10, fig.height=6}
+tr <- suppressWarnings(read_csv(TILE_ROWS_CSV, show_col_types = FALSE, name_repair = "minimal"))
+tr <- tr[, !duplicated(names(tr))]
+TR_SF <- c(SF_COL, "median_treated_sf", "median_sf", "treated_sf")
+TR_SF <- TR_SF[TR_SF %in% names(tr)][1]
+stopifnot("no SF column in tile_rows.csv" = !is.na(TR_SF))
+cat("tile_rows:", nrow(tr), "rows; SF column", TR_SF, "\n")
+
+tr <- tr %>% transmute(accession, tile_start, tile_end, stall_position_tr = stall_position,
+                       sf_tile = suppressWarnings(as.numeric(.data[[TR_SF]])),
+                       nt_after_tile = tile_end - stall_position,
+                       site_id_tr = if (!is.na(SITE_COL) && SITE_COL %in% names(tr)) .data[[SITE_COL]] else NA_character_)
+
+# Match tile rows to sites: by site_id when both tables have it, otherwise same feature and apex within 3 nt.
+if (!all(is.na(tr$site_id_tr))) {
+  cat("matching tile rows to sites by", SITE_COL, "\n")
+  m <- d %>% select(site_key, accession) %>%
+    inner_join(tr, by = c("site_key" = "site_id_tr", "accession"))
+} else {
+  cat("matching tile rows to sites by feature and apex within 3 nt\n")
+  m <- d %>% select(site_key, accession, stall_position) %>%
+    inner_join(tr, by = "accession", relationship = "many-to-many") %>%
+    filter(abs(stall_position - stall_position_tr) <= 3)
+}
+
+interior <- m %>% group_by(site_key) %>%
+  summarise(n_tiles = n(),
+            sf_interior = sf_tile[which.max(nt_after_tile)],
+            nt_after_interior = max(nt_after_tile), .groups = "drop")
+d2 <- dd %>% left_join(interior, by = "site_key") %>%
+  mutate(matched = !is.na(n_tiles),
+         sf_interior = coalesce(sf_interior, sf), n_tiles = coalesce(n_tiles, 1L))
+
+cat(glue("sites matched to tile rows: {sum(d2$matched)} of {nrow(d2)}; ",
+         "seen through >= 2 tiles: {sum(d2$n_tiles >= 2)}; SF changed: {sum(abs(d2$sf_interior - d2$sf) > 1e-9)}"), "\n")
+multi <- d2 %>% filter(n_tiles >= 2)
+if (nrow(multi))
+  cat(glue("among multi-tile sites: median SF {round(median(multi$sf), 3)} as reported vs ",
+           "{round(median(multi$sf_interior), 3)} from the most interior tile"), "\n")
+
+compare_sf <- d2 %>%
+  mutate(family_lab = with_n(family_grp)) %>%      # n counted per site, before the long format
+  select(family_lab, cm_class, reported = sf, most_interior = sf_interior) %>%
+  pivot_longer(c(reported, most_interior), names_to = "sf_definition", values_to = "sf_value") %>%
+  mutate(sf_definition = factor(sf_definition, levels = c("reported", "most_interior")))
+
+p12 <- ggplot(compare_sf, aes(family_lab, sf_value, fill = sf_definition)) +
+  geom_boxplot(width = 0.7, outlier.shape = NA, position = position_dodge(0.8)) +
+  scale_fill_manual(values = c(reported = "grey85", most_interior = "grey50"), name = "SF taken from") +
+  labs(title = "Stall fraction by family under two SF definitions",
+       subtitle = "reported = representative tile row; most_interior = tile with the most sequence after the stall",
+       x = NULL, y = "stall fraction") +
+  theme_vl + theme(axis.text.x = element_text(angle = 35, hjust = 1))
+save_fig(p12, "sf_by_family_two_definitions", w = 10, h = 6); p12
+
+# Position is taken from the same tile as the SF.
+d2i <- d2 %>% mutate(sf = sf_interior, nt_after_stall = coalesce(nt_after_interior, nt_after_stall))
+confound_interior <- bind_rows(
+  confound_test(d2i, "family_grp", "family (pooled)"),
+  confound_test(d2i %>% filter(family %in% FOCUS_FAMILIES), "family", "focus families"),
+  confound_test(d2i, "cm_grp", "CM class (pooled)"),
+  confound_test(d2i %>% filter(!multi_host), "host_grp", glue("host, {HOST_LEVEL}, single-host sites"))
+) %>% mutate(sf_definition = "most_interior", across(starts_with("p_"), ~ signif(.x, 3)))
+write_csv(bind_rows(confound %>% mutate(sf_definition = "reported"), confound_interior),
+          file.path(OUTDIR, "confound_tests_two_definitions.csv"))
+knitr::kable(confound_interior)
+write_csv(d2 %>% select(site_key, accession, sf, sf_interior, n_tiles, nt_after_stall,
+                        nt_after_interior), file.path(OUTDIR, "sf_reported_vs_interior.csv"))
+```
+
+## 8. Sensitivity: merge distance and the at-risk sites
+
+```{r merge-sensitivity}
+if (is.na(GPOS_COL)) {
+  cat("no genomic position column; merge sensitivity skipped\n")
+} else {
+  # Single linkage along each accession: a gap > MERGE_NT starts a new cluster
+  # (same rule as apply_publication_cutoffs.py chain_sites).
+  merged <- d %>% arrange(plain_accession, .data[[GPOS_COL]]) %>%
+    group_by(plain_accession) %>%
+    mutate(cluster = cumsum(c(TRUE, diff(.data[[GPOS_COL]]) > MERGE_NT))) %>%
+    group_by(plain_accession, cluster) %>%
+    summarise(family = first(family), host_group = first(host_group),
+              cm_class = sort(cm_class)[1], n_members = n(), .groups = "drop")
+  cat(glue("sites at merge distance 0: {nrow(d)}; at {MERGE_NT} nt: {nrow(merged)} ",
+           "({sum(merged$n_members > 1)} clusters with > 1 site)"), "\n\n")
+  merge_cmp <- full_join(d %>% count(cm_class, name = paste0("n_merge0")),
+                         merged %>% count(cm_class, name = paste0("n_merge", MERGE_NT)), by = "cm_class")
+  print(as.data.frame(merge_cmp))
+  merge_fam <- full_join(d %>% count(family, name = "n_merge0"),
+                         merged %>% count(family, name = paste0("n_merge", MERGE_NT)), by = "family") %>%
+    filter(.data[["n_merge0"]] != .data[[paste0("n_merge", MERGE_NT)]])
+  cat("\nfamilies whose count changes:\n"); print(as.data.frame(merge_fam))
+  write_csv(merged, file.path(OUTDIR, glue("sites_merged_{MERGE_NT}nt.csv")))
+}
+```
+
+```{r at-risk}
+if (is.na(SITE_COL)) {
+  cat("no site_id column; at-risk check skipped\n")
+} else {
+  risk <- d %>% filter(.data[[SITE_COL]] %in% AT_RISK_SITES) %>%
+    select(all_of(SITE_COL), organism, family, cm_class, host_group, sf, nt_after_stall)
+  cat(nrow(risk), "of", length(AT_RISK_SITES), "at-risk sites found in this table\n")
+  print(as.data.frame(risk))
+  missing_ids <- setdiff(AT_RISK_SITES, d[[SITE_COL]])
+  if (length(missing_ids)) cat("not found:", paste(missing_ids, collapse = ", "), "\n")
+}
+```
+
+## 9. What was written
+
+```{r manifest}
+write_csv(d %>% select(-starts_with("hit_")), file.path(OUTDIR, "sites_annotated.csv"))
+tibble(file = list.files(OUTDIR)) %>% arrange(file) %>% knitr::kable()
+```

@@ -1,6 +1,8 @@
 # viromelib + flaviLib — pipeline and figure reference
 
-**Living document.** Started 2026-11-03; updated in place, not dated-snapshotted. (Supersedes the earlier
+**Living document.** Started 2026-11-03; updated in place, not dated-snapshotted. Last updated
+2026-11-14 (stall-site distributions figure; host assignment from three record sources; tile_rows
+provenance). (Supersedes the earlier
 `FIGURES_log_consolidate_20261103.md` draft of the same content.)
 
 **Purpose.** A standalone index to the whole project: the environments and repositories, the analysis
@@ -64,6 +66,11 @@ over any differing copy; for notebooks the laptop copy is live while figures ite
 `FAMILY_CSV=virus_taxonomy_261019.csv`,
 `LOG=$ROOT/work/00_logs/261019_re-run_viromelib_orderedRef`,
 `POSTPROC_DIR=$ROOT/work/07_postproc/261019_re-run_viromelib_orderedRef/orderedRef`.
+`TABLE_PREFIX=$POSTPROC_DIR/${DS}_${AN}` points at the **five-CM** step-13 tables of 2026-10-20 (used by the
+IGV scripts and the 42-of-55 position measurement); the six-CM tables are `$TABLE_PREFIX.known6cm.*`. The
+two `tile_rows.csv` have identical non-CM columns (checked 2026-11-14), so positions, SF and site IDs agree;
+only the CM columns differ (five-CM has `cl4.cm_hit`; known6cm has `class4_cl4_v9_20260824.cm_hit` and
+`dumbbell_RF00525.cm_hit`).
 `$FAMILY_CSV` reaches step 11 through the environment; the job log prints `taxonomy: …` and silently
 falls back to `virus_stats.csv` if the env was not sourced.
 
@@ -195,6 +202,14 @@ rows; `post_process_peaks.py` drops them (section 5.3), so they never become `.c
 | `.../cl4.cm.tbl` | `337c560ebf8866bce745537a8d74efc7` |
 | `scripts/post_process_peaks.py` | `42e6d86c9aafe5dd008dd6ee48e347b8` |
 
+Step-13 tables (checked 2026-11-14):
+
+| file | md5 | made | notes |
+|---|---|---|---|
+| `261019_re-run_viromelib_orderedRef_orderedRef.known6cm.sites.csv` | `b1bb2cb1836a6d9ed601bfb470680347` | 2026-11-03 | 391 sites, six known CMs; rank plot and distributions input. Carries `organism` twice (identical copies) |
+| `261019_re-run_viromelib_orderedRef_orderedRef.known6cm.tile_rows.csv` | `2b269cd567d271c1a06bfa8a75361b6a` | 2026-11-03 22:01 | 446 tile rows (≥ 2 of 3), 391 `site_id`s; distributions input |
+| `261019_re-run_viromelib_orderedRef_orderedRef.tile_rows.csv` | `bfdab0575b25ff46f8353926feb628a9` | 2026-10-20 09:04 | five-CM; what `$TABLE_PREFIX` points at; non-CM columns identical to known6cm |
+
 CM search tables: `$ROOT/work/06_infernal/261019_re-run_viromelib_orderedRef/` (five `.tbl`, listed above).
 Final sites: `$POSTPROC_DIR/261019_re-run_viromelib_orderedRef_orderedRef.sites_final.csv`.
 
@@ -308,7 +323,8 @@ Input filenames carry the run, e.g. `261019_re-run_viromelib_orderedRef.peaks_an
 | directory | notebook (live) | library |
 |---|---|---|
 | `figures/fig1/` | `fig1A_v8_4panel.Rmd` (v7 → `archive/`) | viromelib |
-| `figures/rank/` | `rank_plot_v10_20261103.Rmd` (v9 kept alongside, not replaced) | viromelib |
+| `figures/rank/` | `rank_plot_v14_20261105.Rmd` (OUT `plots/20261105_v14_known6cm`) | viromelib |
+| `figures/distributions/` | `stall_distributions_v2_20261113.Rmd` (v1 → `archive/`) | viromelib |
 | `figures/ncbi_virus_space/` | `ncbi_virus_space_20261020.Rmd` | viromelib |
 | `figures/representation/` | `representation_floor_20261026.Rmd` (one notebook, `LIB` switch, two figures) | both |
 | `figures/IGV/` | from `scripts/make_igv_figures.py` (cluster) | both |
@@ -345,7 +361,16 @@ Each input is copied from a re-run output, renamed with its run prefix, and reco
 `261019_re-run_viromelib_orderedRef_orderedRef.sites_final.csv` (`$POSTPROC_DIR`);
 `virus_taxonomy_261019.csv`.
 
-### 7.3 flaviLib figures
+### 7.3 viromelib stall-site distributions (`figures/distributions/inputs/`)
+
+| laptop name | cluster source | md5 |
+|---|---|---|
+| `261019_re-run_viromelib_orderedRef_orderedRef.known6cm.sites.csv` | `$POSTPROC_DIR` (step 13, 2026-11-03) | `b1bb2cb1…` |
+| `261019_re-run_viromelib_orderedRef_orderedRef.known6cm.tile_rows.csv` | `$POSTPROC_DIR` (same run) | `2b269cd5…` |
+| `virus_taxonomy_261019.csv` | `$ROOT/data/` | `a6f566b4…` |
+| `host_by_accession_261114.tsv` | `$POSTPROC_DIR/host_261114/`, from `host_from_records.py` (run log step 20) | `1fb88d3e879797d28808f9495d224146` |
+
+### 7.4 flaviLib figures
 
 `261021_flaviLib_150x150_<COND>.peaks_annotated.csv`, the step-13a sites files,
 `virus_taxonomy_flaviLib_261021.csv`, and `flaviLib_input_representation.tsv` /
@@ -365,6 +390,11 @@ Each input is copied from a re-run output, renamed with its run prefix, and reco
 | units | state accessions or viruses (TaxIDs) with every count |
 | denominator | the ordered library, never the designed reference |
 | XR (stall) definition | treated SF ≥ 0.3, control SF ≤ 0.1, fold change ≥ 3, stall reads ≥ 10, q ≤ 0.01, in ≥ MIN_REPS replicates |
+| host | plain groups (`host_broad`: Plant, Vertebrate, Invertebrate, Fungus, Protist; `host_fine`: Human, Bird, Insect, Oomycete, …) from three record sources on the dated taxdump — GenBank `/host`, Virus-Host DB, and `/host` counted across all GenBank records of the virus (run log step 20). **Use `host_broad`**; `host_fine` is unsettled for the 7 multi-host arboviruses (step 20e). Hand-written family defaults only where no source has a host — 0 of 286 — and labelled when used |
+| host annotation caveat | GenBank `/host` on a vector-collected or metagenome-derived record names the **organism sampled**, not the virus's host (vineyard mites on *Plasmopara* virus records, the plant an aphid sat on, the plant a fungus came from). Source 3 is therefore evidence for review, not applied automatically; 12 accessions are set by hand with reasons |
+| multi-host viruses | a site whose virus has several host groups is **plotted once in each**, so host bar totals exceed the site count; the subtitle states this. Host statistics use single-host sites only, since a test cannot compare groups that share sites |
+| host provenance | say "host from the GenBank/RefSeq host annotation as curated in Virus-Host DB", not "two independent sources": 209 of 243 `agree` calls are RefSeq/GenBank-only in Virus-Host DB (step 20d) |
+| stall fraction (SF) across groups | SF depends on the stall's position in its tile (section 9.5); state which tile the SF is taken from, and test position before reporting a group difference |
 | `peaks_annotated.csv` | holds every candidate row regardless of gates; reapply `stall_reads ≥ 10` when plotting an "all" set |
 | IGV | shared locked axis, CPM; axis label says CPM |
 | supplementary numbering | never in file or directory names |
@@ -386,6 +416,7 @@ Each input is copied from a re-run output, renamed with its run prefix, and reco
 | SF and p vs depth | partly knit (1 mM) | 10 mM; place in a directory |
 | CM class distribution (in fig1) | not started | decisions 28, 35, 36; input-vs-output structure of `cm_distributions_viromeLib_flaviviridae.Rmd` |
 | IGV | viromelib done | flaviLib not started |
+| stall-site distributions (`figures/distributions/`) | **v2 knit 2026-11-14** on known6cm sites + tile_rows + taxonomy (9.5); host table final at broad level and verified (run log step 20), knit with it pending | knit with `host_by_accession_261114.tsv`; fine-level host of the 7 multi-host arboviruses; SF reporting decision; tile-assignment rule (391 → 387); merge distance (decision 4) |
 | coverage | not started | — |
 
 ### 9.1 Fig. 1A v8 (2026-11-03)
@@ -520,6 +551,44 @@ Unit and caveats:
   docstring calls them "complete genomes," but the term is the record-level completeness flag, so the
   record-count caveat above (segments and isolates each count) is the accurate reading.
 
+### 9.5 Stall-site distributions v2 (knit 2026-11-14)
+
+Notebook `stall_distributions_v2_20261113.Rmd`: counts by CM class, family, host and their cross-tabs;
+Flaviviridae vs Solemoviridae vs Tombusviridae; SF distributions; a position-in-tile confound check per
+grouping; SF from the tile with the most sequence after the stall; merge-distance and at-risk-site
+sensitivity. Outputs PDF + SVG + CSV per figure to `plots/<YYYYMMDD>_v2/`. Fixes over v1: the duplicated
+`organism` column is actually dropped (v1's check never matched, because `read_csv` renames the copies);
+group order kept in labelled axes.
+
+Results on the 391 sites (knit in a Claude session on the uploaded tables; re-knit on the laptop):
+
+| quantity | value |
+|---|---|
+| sites by CM class (single class, priority 1a > 1b > 2 > 3 > 4 > dumbbell) | 1a 20, 1b 38, 2 **1**, 3 19, 4 7, dumbbell 2, no hit 304; no site hits two CMs |
+| the one Class 2 site | `NC_001672.1\|10327-11141_inferred_3UTR\|site1`, Tick-borne encephalitis virus. Fig. 1A shows 0 Class 2 accessions, so this supports priority/best-tile masking there (decision 28) |
+| focus families | Flaviviridae 73 sites (orthoflaviviruses only; Hepaciviridae 22 and Pestiviridae 17 are separate families in the taxonomy), Solemoviridae 39, Tombusviridae 31 |
+| position-in-tile bias, same stall in ≥ 2 tiles | 42 of 55 higher SF in the tile with less sequence after the stall, p = 1.1e-4, medians 0.766 vs 0.559, ratio 1.29 (reproduced from known6cm `tile_rows`) |
+| representative row | the more inflated tile in 46 of 55 multi-tile sites |
+| family / CM-class SF differences | survive adjustment for position (p = 2e-6 / 7e-11), and under the most-interior-tile SF (p = 0.0014 / 3.5e-4) |
+| focus-family SF difference | p = 0.034 as reported, **0.67** under the most-interior-tile SF (Flaviviridae median 0.609 → 0.546; 21 of its 73 sites are multi-tile). **Not reportable until the SF definition is decided** |
+| merge distance 3 nt | 391 → 383 sites (8 clusters), all no-hit; Flaviviridae, Picornaviridae, Secoviridae, Sinhaliviridae |
+| sites at risk from the control tile-assignment issue | 4, all no-hit (Tobaniviridae, Secoviridae ×2, Botourmiaviridae) |
+
+**Host of the 286 accessions with a site** (run log step 20; accession counts, not site counts): Plant 109,
+Vertebrate 58, Invertebrate 55, Fungus 36, Protist 21, Invertebrate + Vertebrate 7. All 286 have a host from
+records; none fall back to a family default, none conflict. The 7 multi-host are Sindbis, tick-borne
+encephalitis, Chikungunya, Zika (×2), Bagaza and Tembusu. The 21 Protist are oomycete- and
+diatom-associated (19 *Plasmopara viticola*, 2 *Chaetoceros tenuissimus*); the *Plasmopara* viruses come
+from lesion metatranscriptomes, so their host is an association — state that in any legend naming the
+Protist group.
+
+Two host findings worth carrying into the text. **Virus-Host DB can miss a well-documented reservoir
+entirely:** Bagaza virus had no avian host in it, and its own RefSeq record (`NC_012534.1`) says
+`/host="mosquito"`, while birds are 40 of the 63 host-annotated GenBank records of that virus (step 20b).
+**A PMID in Virus-Host DB names the source listing, not the status of each host:** where a PMID is present
+it is the same one for every host of the virus, so a natural host cannot be told from an experimental one
+(step 20d, check 5).
+
 ---
 
 ## 10. Open decisions affecting figures
@@ -538,6 +607,9 @@ Unit and caveats:
 | 36 | minus-strand cmsearch hits — resolved for annotation (parser filters strand, section 5.3); open for direct-`.tbl` figures | CM-distribution panels only |
 | 37 | PLLG "CM-blind" re-test on full features | claims a clade lacks a known class |
 | — | flaviLib `rank_matches_input_stall_site_rank: false` | flaviLib rank plot ordering |
+| — | how to report SF given the position-in-tile bias (JG + RZ; `MEMO_tile_assignment_261113.md` §8) | distributions, any SF comparison |
+| — | control read-to-tile assignment in filterPeaks v7.3 (RZ; `MEMO_tile_assignment_261113.md`): if changed, re-run from `filterPeaks`; 391 → 387 sites, 286 → 284 accessions; `meta_qvalue` and the `passing` set move, `meta_pvalue` does not | every viromelib site count |
+| — | host granularity for figures: **broad** is sound; **fine** needs the 7 multi-host arboviruses decided by hand, because neither Virus-Host DB nor GenBank distinguishes a natural host from an incidental or experimental one (run log step 20e; sheet `host_fine_curation_261114.tsv`) | distributions host panels |
 
 Settled and applied: 3, 9, 18, 19, 20, 21, 22, 23, 24, 25, 29, 33, 34, 36 (annotation path), and
 (2026-11-03) the known-going-in rule for Fig. 1.
@@ -684,6 +756,23 @@ git status --short
 git commit -m "Figures: reference doc; fig1A v8 and rank v10 (6 known CMs incl dumbbell)"
 ```
 
+### 11.8 Host per accession from records
+
+Built and verified 2026-11-14. **Commands, inputs, md5s, results and caveats are in the run log**
+(`README_261015-261019_re-run_viromelib.md`, **step 20**), per the authority rule in the header.
+
+In short: three sources, all placed on `taxdump_261019` and classified by lineage — the GenBank `/host` of
+the one library record (`genbank_snapshot_261016`), Virus-Host DB (`virushostdb_261114`, RefSeq 237 /
+GenBank 273.0, joined by accession **and** virus TaxID), and `/host` counted across every GenBank record of
+the virus (`host_from_genbank_taxid.py`, the third source, report-only). `verify_host_assignments.py`
+checks the lineage walk against `taxonkit`, the classification against Virus-Host DB's own lineage strings
+and every name→TaxID match, all 0 differences, and writes the per-host evidence and PMIDs for multi-host
+viruses. 12 accessions are set by hand in `host_overrides_261114.tsv`, each with its reason.
+
+**Methods sentence:** host from the GenBank/RefSeq host annotation as curated in Virus-Host DB (GenomeNet,
+RefSeq release 237 / GenBank release 273.0, downloaded 2026-11-14), classified on NCBI Taxonomy
+(taxdump of 2026-10-19).
+
 ---
 
 ## 12. Quick index — where to find things
@@ -700,6 +789,8 @@ git commit -m "Figures: reference doc; fig1A v8 and rank v10 (6 known CMs incl d
 | taxonomy tables | `$ROOT/data/virus_taxonomy_261019.csv`, `virus_taxonomy_flaviLib_261021.csv` |
 | figure notebooks | laptop `~/Desktop/viromelib/<lib>/figures/<figure>/` (section 6) |
 | scripts | cluster `$ROOT/scripts/` |
+| host per accession | `$POSTPROC_DIR/host_by_accession_<YYMMDD>.tsv` (`host_from_records.py`, 11.8) |
+| control tile-assignment finding, IGV record | `IGV.md`, `MEMO_tile_assignment_261113.md` |
 
 ---
 

@@ -1,0 +1,166 @@
+---
+title: "SbCNV-5 RNA 5' ends (A3480), linear read axis"
+output: html_document
+---
+
+```{r setup, include = FALSE}
+# Same project layout as fig_sbcnv_5end.Rmd:
+#   ~/Desktop/viromelib/figures/fig_sbcnv_5end/
+#   ├── workflows/                    this Rmd
+#   └── 261009/
+#       ├── inputs/                   5p_counts.tsv (or the 5' end bedGraph)
+#       └── plots/                    outputs (created if missing)
+# This file is standalone: it does not source 05_plot_5p_sbcnv5p.R.
+base <- path.expand("~/Desktop/viromelib/figures/sbcnv_5end")
+knitr::opts_knit$set(root.dir = base)
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+```{r settings}
+run     <- "261009"
+counts  <- file.path(base, run, "inputs", "260930-scnv-blue-5end-A3480.5p_counts.tsv")
+out_svg <- file.path(base, run, "plots", paste0(run, "_SbCNV5_5prime_ends_linear.svg"))
+
+if (!file.exists(counts)) {
+  stop("Counts file not found: ", counts, "\nFiles in inputs/: ",
+       paste(list.files(dirname(counts)), collapse = ", "))
+}
+
+max_pos   <- 18760              # ends closer to the RT primer are excluded (README §7 Q12)
+win_B     <- c(17900, 19199)    # panel B window
+win_C     <- c(18560, 18760)    # panel C window (elements 1 and 2)
+lab_pct_B <- 0.8                # label positions >= this % of on-target reads in B ...
+lab_gap_B <- 10                 # ... one label per 10-nt cluster
+lab_pct_C <- 1                  # label every position >= this % in C
+y_max     <- NA                 # NA = full range; e.g. 12000 clips the 18681 stem so smaller peaks are taller
+
+# Features and stall sites (same as sbcnv5_annotations.tsv; README §2, §5, §9.8)
+features <- data.frame(
+  name  = c("CDS (EW45_gp1)", "3' UTR", "Element 1", "Element 2", "RT primer"),
+  start = c(351,   18069, 18574, 18680, 18780),
+  end   = c(18068, 19199, 18644, 18750, 18798),
+  track = c("CDS / UTR", "CDS / UTR", "Elements", "Elements", "RT primer")
+)
+stalls <- data.frame(
+  pos  = c(18574, 18679, 18680, 18831, 18928, 18929, 19089),
+  high = c(TRUE, FALSE, TRUE, FALSE, TRUE, FALSE, FALSE)
+)
+genome_len <- 19199
+```
+
+```{r read}
+library(ggplot2)
+library(patchwork)
+library(ggrepel)
+
+# Reads either the counts table (columns pos, strand, n_ontarget) or the
+# 5' end bedGraph (0-based half-open: start + 1 is the 1-based 5' end).
+read_ends <- function(path) {
+  first <- readLines(path, n = 1)
+  is_bedgraph <- grepl("^track", first) || !grepl("[A-Za-z_]{3,}", first)
+  if (is_bedgraph) {
+    bg <- read.table(path, skip = as.integer(grepl("^track", first)),
+                     col.names = c("chrom", "start", "end", "n"))
+    return(data.frame(pos = bg$start + 1, n = bg$n))
+  }
+  d <- read.delim(path)
+  pos_col <- intersect(c("pos", "position", "end5"), names(d))[1]
+  if ("strand" %in% names(d)) d <- d[d$strand == "+", ]
+  data.frame(pos = d[[pos_col]], n = d$n_ontarget)
+}
+
+ends <- read_ends(counts)
+ends <- ends[ends$pos <= max_pos & ends$n > 0, ]
+ends$pct <- 100 * ends$n / sum(ends$n)
+sum(ends$n)   # on-target reads with 5' ends <= 18760 (README: 130,098)
+```
+
+```{r functions}
+# Strongest position first; drop any position within `gap` nt of one already kept.
+pick_labels <- function(d, min_pct, gap = 0) {
+  d <- d[d$pct >= min_pct, ]
+  d <- d[order(-d$n), ]
+  keep <- integer(0)
+  for (i in seq_len(nrow(d))) {
+    if (all(abs(d$pos[i] - d$pos[keep]) >= gap)) keep <- c(keep, i)
+  }
+  d <- d[keep, ]
+  d$label <- sprintf("%d\n%.1f%%", d$pos, d$pct)
+  d
+}
+
+# One stem per nucleotide; height = number of reads with their 5' end there.
+stem_plot <- function(d, win, labels, title) {
+  d <- d[d$pos >= win[1] & d$pos <= win[2], ]
+  ggplot(d) +
+    annotate("rect", xmin = max_pos + 0.5, xmax = win[2] + 0.5,
+             ymin = -Inf, ymax = Inf, fill = "grey90") +
+    geom_segment(aes(x = pos, xend = pos, y = 0, yend = n), linewidth = 0.35) +
+    geom_text_repel(data = labels, aes(x = pos, y = n, label = label),
+                    size = 2.6, lineheight = 0.9, nudge_y = 0.04 * max(d$n), box.padding = 0.4,
+                    segment.size = 0.2, min.segment.length = 0, max.overlaps = Inf) +
+    scale_x_continuous(limits = c(win[1] - 0.5, win[2] + 0.5), expand = c(0, 0),
+                       labels = scales::label_comma()) +
+    scale_y_continuous(labels = scales::label_comma(), expand = expansion(mult = c(0, 0.12))) +
+    coord_cartesian(ylim = c(0, y_max)) +
+    labs(title = title, x = NULL, y = "Reads (5' ends per nt)") +
+    theme_classic(base_size = 9) +
+    theme(axis.text.x = element_blank(), axis.ticks.x = element_blank(),
+          axis.line.x = element_blank())
+}
+
+# Feature tracks under a stem panel, on the same x range.
+track_plot <- function(win) {
+  f <- features[features$end >= win[1] & features$start <= win[2], ]
+  f$start <- pmax(f$start, win[1]); f$end <- pmin(f$end, win[2])
+  s <- stalls[stalls$pos >= win[1] & stalls$pos <= win[2], ]
+  lev <- c("RT primer", "Elements", "CDS / UTR", "Stall sites")
+  f$y <- match(f$track, lev); s$y <- match("Stall sites", lev)
+  ggplot() +
+    geom_rect(data = f, aes(xmin = start - 0.5, xmax = end + 0.5, ymin = y - 0.35, ymax = y + 0.35),
+              fill = "grey70", colour = "grey30", linewidth = 0.2) +
+    geom_text(data = f[f$end - f$start > 0.08 * diff(win), ],   # name only if the box is wide enough
+              aes(x = (start + end) / 2, y = y, label = name), size = 2.3) +
+    geom_point(data = s, aes(x = pos, y = y, fill = high), shape = 25, size = 1.8, stroke = 0.3) +
+    scale_fill_manual(values = c(`TRUE` = "black", `FALSE` = "white"), guide = "none") +
+    scale_x_continuous(limits = c(win[1] - 0.5, win[2] + 0.5), expand = c(0, 0),
+                       labels = scales::label_comma()) +
+    scale_y_continuous(breaks = seq_along(lev), labels = lev, limits = c(0.5, length(lev) + 0.5)) +
+    labs(x = "Position (nt, NC_024077)", y = NULL) +
+    theme_classic(base_size = 9) +
+    theme(axis.line.y = element_blank(), axis.ticks.y = element_blank())
+}
+```
+
+```{r figure, fig.width = 7.1, fig.height = 8.7}
+panel_A <- ggplot() +
+  geom_rect(data = features[features$track == "CDS / UTR", ],
+            aes(xmin = start, xmax = end, ymin = 0, ymax = 1), fill = "grey70", colour = "grey30") +
+  geom_text(data = features[features$track == "CDS / UTR", ],
+            aes(x = (start + end) / 2, y = 0.5, label = name), size = 2.5) +
+  annotate("rect", xmin = win_B[1], xmax = win_B[2], ymin = -0.2, ymax = 1.2,
+           fill = NA, colour = "black", linetype = "dashed") +
+  scale_x_continuous(limits = c(1, genome_len), labels = scales::label_comma()) +
+  labs(title = "A  SbCNV-5 genome (19,199 nt)", x = NULL, y = NULL) +
+  theme_void(base_size = 9) +
+  theme(axis.text.x = element_text(size = 7), plot.title = element_text(size = 9))
+
+panel_B <- stem_plot(ends, win_B, pick_labels(ends, lab_pct_B, lab_gap_B),
+                     "B  5' ends, 17,900-19,199 (shaded: not measured)")
+panel_C <- stem_plot(ends, win_C, pick_labels(ends, lab_pct_C),
+                     "C  Elements 1 and 2, single-nt resolution")
+
+fig <- panel_A / panel_B / track_plot(win_B) / panel_C / track_plot(win_C) +
+  plot_layout(heights = c(0.5, 3, 1, 3, 1))
+fig
+
+dir.create(dirname(out_svg), recursive = TRUE, showWarnings = FALSE)
+ggsave(out_svg, fig, width = 180, height = 220, units = "mm")
+ggsave(sub("\\.svg$", ".pdf", out_svg), fig, width = 180, height = 220, units = "mm")
+```
+
+```{r labels}
+# Labeled positions, with product length (18798 - 5' end + 1)
+lab <- pick_labels(ends, lab_pct_B, lab_gap_B)
+transform(lab[, c("pos", "n", "pct")], product_nt = 18798 - pos + 1)
+```
