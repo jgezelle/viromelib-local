@@ -14,21 +14,23 @@ Last updated 2026-12-08.
 
 | part | what | dates |
 |---|---|---|
-| 1 | Status: goal, priority list | 2026-11-19 |
-| 2 | Which models annotate the virome explorer | 2026-11-19 |
-| 3 | Gap register, GATE 1 preview, cluster stability | 2026-11-19 |
+| 1 | Status: goal, priority list | 2026-12-08 |
+| 2 | Which models annotate the explorer (v7, then v7.5) | 2026-12-08 |
+| 3 | Cluster inventories, gap register, GATE 1 previews, Track A results | 2026-12-08 |
 | 4 | Model statistics (empty until a candidate is built) | |
-| 8 | Methods: what differs from flaviLib, scripts, commands | 2026-11-19 |
-| 9 | Reference: naming, family codes, layout | 2026-11-19 |
+| 8 | Methods: what differs from flaviLib, scripts, commands | 2026-12-08 |
+| 9 | Reference: naming, family codes, layout | 2026-12-08 |
 | 10 | Run log | all |
 | 11 | Open items | |
 
-Authoritative tables: the **gap register** (Part 3) for what is uncovered and its track; the
-**priority list** (Part 1) for what is next.
+Authoritative tables: the **v7.5 cluster inventory** (Part 3) for what is uncovered and why each
+cluster was or was not taken up; the **priority list** (Part 1) for what is next. Anything keyed to a
+v7 cluster number is superseded — v7.5's own notes state that cluster numbering is not comparable
+between the two explorers.
 
 ---
 
-# Part 1. Status — 2026-11-19
+# Part 1. Status — 2026-12-08
 
 ## Goal
 
@@ -36,13 +38,53 @@ Every cluster of the virome explorer whose sites carry no CM call is either assi
 class (Track A, `cmalign --mapali` into that class's seed, no-loss rule) or given a candidate model
 (Track B, mlocarna → MATER → cmbuild → GATE 2 → library and RNAvirus DB searches), as in flaviLib.
 
-## State
+## State — 2026-12-08
 
-Nothing has been built. The explorer has been parsed, the gap register written, and a GATE 1
-preview run on each cluster's embedded LocARNA alignment (Part 3). The preview uses ViennaRNA 2.8
-in a sandbox, not the laptop's mlocarna/RNAalifold, so it ranks clusters and is not a gate result.
+No model has been built. Three alignments have been run (`aln_TOMB_luteo_261123`,
+`aln_TOMB_luteoA_261124`, `aln_TOMB_luteoB_261124`), all from v7 family groups that **the v7.5
+clustering does not reproduce** (Part 10). Their GATE 1 and R-scape numbers stand as measurements of
+those sequence sets; none of the three is a v7.5 cluster, and none has been taken to `build`.
 
-Cluster numbers below are clusters of the explorer's **`average_t041`** frozen set (Part 9).
+The working basis is now the **v7.5 explorer** (`virome75_explorer.html`, md5
+`137b51213cfbe9d8123ec77177e3c1e7`, 188 nodes, 2026-11-21 model set; Part 2). Its default cluster set
+`average` has 21 clusters; 10 of them hold two or more sites of the four priority families, and
+fetchlists exist for all 10 plus 4 clusters of `average_t049` (Part 3, *v7.5 cluster inventory*).
+
+**The unit of work is a cluster of one named cluster set, not a family group.** The v7 work was
+reorganised into family groups on 2026-11-19 and that lost the cluster evidence, which is what the
+LocARNA alignment actually establishes. The family priorities decide which clusters come first; the
+clustering decides what goes into an alignment.
+
+## Priority — 2026-12-08: v7.5 clusters, in family-priority order
+
+Order follows **Tombusviridae → Solemoviridae → Secoviridae → Sinhaliviridae**, with the Track A
+test first because it can only shorten the Track B list. Fetchlists are in `$SEEDS`; candidate names
+are `aln_virome75_<set>_c<label>_<yymmdd>`.
+
+| # | cluster | n | composition | alifold | first action |
+|---|---|---:|---|---|---|
+| 1 | `average` c16 | 5 | **2 class4** (Ethiopian tobacco bushy top off 84, Panax ginseng flexivirus off 102) + Apple luteovirus 1, Air potato 1, Asian prunus 2 | −28.99 = −12.24 + −16.75, 16 bp | **Track A test from the clustering itself**: align, then score the 3 uncalled members with class4_v9 and the 2 class4 members with the candidate, both directions |
+| 2 | `average` c13 | 3 | Citrus vein enation (enamovirus, off 66), Ethiopian tobacco bushy top off 196, Patrinia mild mottle off 62 | −50.68 = −9.83 + −40.85, 24 bp | align. Highest covariance term of any cluster in the set, on 3 sequences, so read R-scape power before trusting it |
+| 3 | `average` c10 | 4 | Suakwa and Luffa aphid-borne yellows (Polerovirus) + Cherry- and Peach-associated luteovirus | −19.06 = −5.40 + −13.66, 14 bp | align. This is the group the v7 `luteoA` split got wrong |
+| 4 | `average` c8 | 5 | 5 Secoviridae: torradovirus ×2, Comovirinae ×2, waikavirus; all None found | −43.98 = −19.80 + −24.18, 24 bp | align. Strongest fold of any uncalled cluster |
+| 5 | `average` c18 | 4 | Norway rat pestivirus off 387, White clover mottle (Solemo), Grapevine Tunisian ringspot and Green Sichuan pepper nepovirus (Seco); all None found | −27.43 = −4.85 + −22.58, 20 bp | align. Omitted from the first hand-picked selection |
+| 6 | `average_t049` c14 | 6 → 4 | 6 Sinaivirus (Lake Sinai), all None found; 2 removed as ≥ 0.95 identical | −38.56 = −17.22 + −21.34, 25 bp | align. `average` c21 is the wider cluster the six sit inside; run one or the other |
+| 7 | `average` c9, c7, c20, c1, c21 | 5–10 | mixed-family, or mostly covered (c1 is 6 class3; c20 folds to 0 bp) | see Part 3 | after 1–6 |
+
+Deferred, unchanged in substance: `average` c14 and c15 are the Picornaviridae megrivirus element,
+which is the existing cl5 / picorna seed (Part 3, *c14 + c15 is cl5*, under v7 numbering); c4, c5,
+c17, c19 and c3 are Flaviviridae-dominated and belong to flaviLib.
+
+---
+
+## Superseded: priority by family group — 2026-11-19 to 2026-12-08
+
+Everything from here to the end of Part 1 is kept as the record of how the work was organised between
+2026-11-19 and 2026-12-08. It is keyed to **v7** cluster numbers and to family groups, and both are
+superseded by the table above. The Track A results it produced (Part 3, *Track A pre-check result*)
+remain valid as measurements.
+
+Cluster numbers in this subsection are the v7 explorer's **`average_t041`** set.
 
 ## Priority — revised 2026-11-19 (JG): families first, in this order
 
@@ -89,7 +131,9 @@ position 21, goes to Track A for that model; a window with no hit ≥ 10 bits st
 
 ---
 
-# Part 2. Which models annotate the virome explorer — 2026-11-19
+# Part 2. Which models annotate the explorer
+
+## v7 explorer — 2026-11-19 (superseded by the section below)
 
 The explorer (`figures/cluster/virome_explorer.html`, md5 `f5210d82e93c3c6827e6536531562773`)
 carries two kinds of call:
@@ -121,11 +165,113 @@ carries two kinds of call:
 
 Class 2 does not occur in the 193 nodes.
 
+## The v7.5 explorer and the 2026-11-21 model set — 2026-12-08
+
+`figures/cluster/virome75_explorer.html`, md5 `137b51213cfbe9d8123ec77177e3c1e7`, prefix `virome75`,
+dated 20261121. Its own notes state that it **replaces** `virome_explorer.html` and that **cluster
+numbering is not comparable between the two**.
+
+| | v7 (`virome_explorer.html`) | v7.5 (`virome75_explorer.html`) |
+|---|---|---|
+| md5 | `f5210d82e93c3c6827e6536531562773` | `137b51213cfbe9d8123ec77177e3c1e7` |
+| nodes | 193 | 188 deduplicated |
+| source | `work/06_filter_v7`, `123_peaks_annotated.csv` | `work/06_filter_v7.5/seq_split_u5`, `123_peaks_canonical_maxsf.v7.5.cm261121.csv` — the canonical table, one row per genomic stall, the covering tile with the highest median treated stall fraction |
+| CM set | 5 models of the 2026-07-21 table (1a, 1b, 2, cl3, old `cl4.cm`) + local 1c and dumbbell | the 2026-11-21 set: **`class1b_v2`** in place of class 1b, **class 1d** = `cand_c106-137_pooled_261118`, and class 1c, 3, 4, dumbbell |
+| `DATA.local.models` | 1c and dumbbell run by the builder | **empty** — no local models, so nodes carry no `le` |
+| cluster sets | 7 (default `average_t041`) | 6: t054, hybrid, hdbscan, **average (default)**, average_t049, clade98 |
+| window | ≤ 85 nt | ≤ 85 nt (132 of 188 exactly 85) |
+
+Class calls in v7.5: None found 115, 1b 33, 1a 18, 3 11, 4 6, 1d 2, 1c 2, dumbbell 1. **Class 2 hits
+none of the 188.**
+
+Node overlap with v7: 176 shared ids, 17 only in v7, 12 only in v7.5. Two consequences:
+- **Class 1d now covers NC_034017.1 off 176 and NC_034204.1 off 169** (Xishuangbanna aedes flavivirus,
+  Menghai flavivirus). These are the flaviLib cluster-106 sites recorded on 2026-11-19 as uncovered;
+  the pooled c106+c137 candidate was built and deployed in the interval.
+- Adjacent-stall pairs are nearly gone: only NC_035467.1 (567/568) and NC_074993.1 (567/568) still
+  have two nodes within 3 nt on one feature, against the several in v7. The canonical table's
+  one-row-per-stall rule accounts for this.
+
 ---
 
-# Part 3. Gap filling — 2026-11-19
+# Part 3. Gap filling
 
-## Gap register
+The v7.5 cluster inventory comes first and is the current basis. Everything from *Gap register*
+onward is the v7 record: keyed to **v7** cluster numbers (`average_t041`, 193 nodes) and to the
+family groups used between 2026-11-19 and 2026-12-08. The Track A pre-check result is still valid as
+a measurement; the cluster numbers in it are not comparable with v7.5's.
+
+## v7.5 cluster inventory and the selection rule — 2026-12-08
+
+`explorer_cluster_seeds.py` (md5 `80482f88095c7fe538fda6a7c144b631`) reads the explorer HTML alone —
+no sites table, no reference — and writes both the fetchlists and
+`$SEEDS/cluster_inventory_<set>.tsv`, one row per cluster **whether or not a fetchlist was written**,
+with the reason. The fetchlists sent on 2026-12-08 before this script existed were made by an unsaved
+script and are in `$SEEDS/superseded_261208_handpicked/`; they omitted c18.
+
+Selection rule used (`--mode average --priority`): at least **2** members in Tombusviridae,
+Solemoviridae, Secoviridae or Sinhaliviridae, and at least **3** sequences left after removing windows
+≥ 0.95 identical to one already kept (higher stall fraction kept). Nothing else — no judgement about
+fold quality enters the selection, so a weak cluster such as c20 (0 bp) is selected and its weakness
+is visible in the table rather than hidden in a decision.
+
+Fold columns: RNAalifold with RIBOSUM scoring (as mlocarna runs it) on each cluster's own embedded
+LocARNA alignment, via ViennaRNA's Python module in the sandbox. Not a GATE 1 result; GATE 1 is what
+`cm_candidate.sh align` reports from mlocarna on the laptop.
+
+### Set `average` (the explorer's default), 21 clusters, 135 of 188 nodes clustered
+
+| c | n | priority | no CM call | alifold total = energy + cov | bp | families | CM calls | fetchlist |
+|---:|---:|---:|---:|---|---:|---|---|---|
+| 21 | 9 | 9 | 9 | -26.99 = -11.44 + -15.54 | 13 | Sinhali:6,Seco:2,Tombus:1 | None found:9 | yes |
+| 1 | 8 | 6 | 2 | -11.77 = -3.26 + -8.51 | 10 | Solemo:5,Astro:1,Tombus:1,Botourmia:1 | 3:6,None found:2 | yes |
+| 20 | 10 | 6 | 3 | 0.0 = 0.0 + -0.0 | 0 | Solemo:4,Flavi:3,Tombus:1,Seco:1,Poty:1 | 3:4,None found:3,1d:2,1c:1 | yes |
+| 8 | 5 | 5 | 5 | -43.98 = -19.8 + -24.18 | 24 | Seco:5 | None found:5 | yes |
+| 10 | 4 | 4 | 4 | -19.06 = -5.4 + -13.66 | 14 | Solemo:2,Tombus:2 | None found:4 | yes |
+| 7 | 9 | 3 | 5 | -7.73 = -0.96 + -6.77 | 7 | Flavi:5,Tombus:1,Unannotated:1,Solemo:1,Seco:1 | None found:5,1b:3,dumbbell:1 | yes |
+| 13 | 3 | 3 | 3 | -50.68 = -9.83 + -40.85 | 24 | Tombus:2,Solemo:1 | None found:3 | yes |
+| 18 | 4 | 3 | 4 | -27.43 = -4.85 + -22.58 | 20 | Seco:2,Flavi:1,Solemo:1 | None found:4 | yes |
+| 9 | 5 | 2 | 4 | -23.52 = -3.34 + -20.18 | 21 | Botourmia:2,Seco:1,Solemo:1,Flavi:1 | None found:4,1a:1 | yes |
+| 16 | 5 | 2 | 3 | -28.99 = -12.24 + -16.75 | 16 | Tombus:2,Betaflexi:2,Clostero:1 | None found:3,4:2 | yes |
+| 2 | 6 | 1 | 4 | -13.48 = 1.75 + -15.23 | 18 | Virga:1,Beny:1,Marna:1,Tombus:1,Picorna:1,Botourmia:1 | None found:4,4:1,3:1 | — |
+| 6 | 3 | 1 | 2 | -40.1 = -10.97 + -29.13 | 19 | Bromo:1,Tombus:1,Botourmia:1 | None found:2,4:1 | — |
+| 11 | 3 | 1 | 2 | -37.44 = -4.17 + -33.28 | 20 | Flavi:2,Solemo:1 | None found:2,1b:1 | — |
+| 12 | 4 | 1 | 3 | -43.06 = -13.48 + -29.58 | 20 | Flavi:3,Seco:1 | None found:3,1b:1 | — |
+| 3 | 6 | 0 | 4 | -11.32 = -0.93 + -10.39 | 17 | Flavi:2,Virga:1,Picorna:1,Dicistro:1,Betaflexi:1 | None found:4,1a:1,1c:1 | — |
+| 4 | 18 | 0 | 0 | -32.31 = -13.26 + -19.05 | 15 | Flavi:18 | 1b:18 | — |
+| 5 | 16 | 0 | 0 | -34.23 = -11.52 + -22.72 | 20 | Flavi:16 | 1a:16 | — |
+| 14 | 3 | 0 | 3 | -14.85 = -9.63 + -5.21 | 7 | Picorna:3 | None found:3 | — |
+| 15 | 5 | 0 | 5 | -18.88 = -9.18 + -9.7 | 9 | Picorna:5 | None found:5 | — |
+| 17 | 6 | 0 | 2 | -45.52 = -13.8 + -31.72 | 20 | Flavi:6 | 1b:4,None found:2 | — |
+| 19 | 3 | 0 | 3 | -53.76 = -22.93 + -30.83 | 20 | Flavi:2,Botourmia:1 | None found:3 | — |
+
+53 nodes are in no cluster in this set, **10 of them in the four priority families**; those cannot be
+cluster-informed here. Clusters 14 and 15 are the Picornaviridae megrivirus element (the existing
+cl5 / picorna seed); 3, 4, 5, 17 and 19 are Flaviviridae-dominated.
+
+### Set `average_t049`, the 4 selected clusters of 14
+
+| c | n | after dedup | priority | no CM call | alifold | bp | families |
+|---:|---:|---:|---:|---:|---|---:|---|
+| 3 | 3 | 3 | 3 | 3 | -90.43 = -21.23 + -69.2 | 28 | Seco:3 |
+| 10 | 3 | 3 | 2 | 1 | -30.26 = -3.87 + -26.4 | 21 | Tombus:1,Solemo:1,Botourmia:1 |
+| 12 | 4 | 3 | 4 | 1 | -22.49 = -7.12 + -15.37 | 17 | Solemo:3,Seco:1 |
+| 14 | 6 | 4 | 6 | 6 | -38.56 = -17.22 + -21.34 | 25 | Sinhali:6 |
+
+`average_t049` c14 is the six Sinaivirus sites alone, which `average` c21 holds together with two
+Secoviridae and one Tombusviridae. Running both would align the same six sequences twice.
+
+### What the v7.5 clustering changes
+
+- **c16 is a Track A test produced by the clustering**: two class4 sites and three uncalled sites in
+  one cluster. Under v7 this question had to be set up by hand from the family groups.
+- **The v7 luteovirus split is not reproduced.** Cherry off 192 and Peach off 401, grouped as
+  `luteoA`, are in `average` c10 with two poleroviruses. Apple luteovirus 1 off 90, grouped as
+  `luteoB`, is in `average` c16 with the class4 sites.
+- The Secoviridae group is 5 sequences here, against the 7 of v7 c8: the node set and the cut both
+  changed. The sites outside the explorer remain the test set for a library search, not seed material.
+
+## Gap register — v7, 2026-11-19 (superseded)
 
 From `virome_explorer_scan.py register` on set `average_t041` (dated 20261104 in the explorer).
 "n_acc" counts distinct accessions; the embedded MSA holds one sequence per accession. Track is
@@ -455,6 +601,10 @@ Empty. Columns as flaviLib Part 4: nseq, eff_nseq, clen, bps, bifs, relent.
 | MSA blocks | — | some embedded MSAs are two LocARNA blocks with no blank line (c5 seen) — the `duplicate seq name` case of flaviLib's shell notes | `msa` joins blocks, as `stk_oneblock` |
 | node fields | `e1c, ev, fam, q, xr` | `fam, le, xr, ev, q` (`le` = local model E-values) | `local_cm` column in `nodes.tsv` |
 
+The table above describes the **v7** explorer, which `virome_explorer_scan.py` was written for. For
+v7.5 the differences that matter are in Part 2; `explorer_cluster_seeds.py` reads either file, since
+it depends only on `DATA.nodes`, `DATA.sets` and the node id format, which are unchanged.
+
 `nodes.tsv` columns: `node id acc genomic_stall species genus family cls fz inmsa sf det xr ev
 local_cm seq_len`. This is a superset in a different order from flaviLib's
 (`node id species genus cls fz sf det seq_len`): **any flaviLib reader that indexes columns by
@@ -468,7 +618,8 @@ position, not by header name, will read the wrong field.** `explorer_class1b_clu
 | `virome_explorer_scan.py` | `d156374a0dcb880bced3dd82057c2a86` | `extract` (data.json, nodes.tsv, nodes.fa, clusters.tsv; backs up existing outputs to `.bak` before writing), `register` (gap_register.tsv), `seqs`, `msa`, `fetch`. Standalone, no helpers. Written 2026-11-19; tested on the virome explorer only |
 | `virome_infernal_init.sh` | `91a295a2412968b95c10ba408bf77f45` | check-only by default, `--apply` to write; never overwrites. Reports the layout under `work/infernal`, lists existing `build/` folders, reports the flaviLib Track B helpers with md5s and **whether `flavi_env.sh` lets `INFERNAL` and `DOC` be set by the caller**, then extracts the explorer into `explorer_scan_<yymmdd>/` and writes seeds for the register clusters. Tested on a mock tree |
 | `gate1_preview.py` | `2d96e4e584a416a75a574922f293bcd5` | RNAalifold (ViennaRNA Python) on each embedded MSA; preview only |
-| `virome_env.sh` | `76fe3d0af584d8e5b5131bae61f8f904` | **source** before any viromelib CM command (zsh or bash). Exports ROOT, INF (= INFERNAL), CMDIR, DOC, SCRIPTS, SCAN, POOLS, OUT, LOG, EXPLORER, REF; replaces values left by flaviLib's `flavi_env.sh`. Chooses REF **by md5** among the laptop copies of the ordered reference; `REF_VIROME=` forces one. Since 2026-11-23 also exports `FA` (= REF), `ITER` (`iter_v1_seed101`; `ITER_VIROME=` overrides) and `FLAVISCRIPTS`, so flaviLib's `cm_candidate.sh` builds in the viromelib tree (see *Running flaviLib's cm_candidate.sh on viromelib*). Creates `$LOG`, nothing else. Tested under bash on a mock tree |
+| `virome_env.sh` | `d48e8e72b0e1b2c2a90032b3ea092aa9` | **source** before any viromelib CM command (zsh or bash). Exports ROOT, INF (= INFERNAL), CMDIR, DOC, SCRIPTS, SCAN, POOLS, OUT, LOG, EXPLORER, REF; replaces values left by flaviLib's `flavi_env.sh`. Chooses REF **by md5** among the laptop copies of the ordered reference; `REF_VIROME=` forces one. Exports `FA` (= REF), `ITER` (`iter_v1_seed101`; `ITER_VIROME=` overrides) and `FLAVISCRIPTS`, so flaviLib's `cm_candidate.sh` builds in the viromelib tree (see *Running flaviLib's cm_candidate.sh on viromelib*). 2026-12-08: repointed at the v7.5 explorer — `V75`, `SEEDS`, `LOG`, `OUT`, `EXPLORER` are v7.5's, the v7 directories stay as `SCAN_V7`/`POOLS_V7`/`OUT_V7`/`EXPLORER_V7`; `SCAN` is kept only because `cm_candidate.sh` prints it in one hint message; `SITES_CSV` is located by name (`123_peaks_canonical_maxsf.v7.5*.csv`, `SITES_CSV_VIROME=` overrides) after the guessed path proved wrong. Creates `$LOG`, `$SEEDS`, `$OUT`. Tested under bash on a mock tree |
+| `explorer_cluster_seeds.py` | `80482f88095c7fe538fda6a7c144b631` | fetchlists and a cluster inventory **from the explorer HTML alone**. Per selected cluster: `<set>_c<label>.fetchlist` (stall to +100, cut at the feature end), `<set>_c<label>.removed`. Always `cluster_inventory_<set>.tsv` for every cluster in the set, selected or not, with the reason — so a skip is recorded rather than implied. `--priority` selects by family membership and sequence count only; fold columns are filled when ViennaRNA's Python module is importable and left empty otherwise. Identity is computed in pure Python, no biopython. Prints the candidate name per cluster. Written 2026-12-08 after the first v7.5 fetchlists were made by an unsaved script; reproduces `average_c8.fetchlist` byte for byte |
 | `make_trackB_seeds.py` | `72dbb82206d1f81fbd5c3677db453c2f` | Track B seed FASTAs **fetched from the ordered reference** (stall to +100, cut at the feature end), not from `downstream_seq`. Removes, in order: `--exclude` sites, adjacent stalls (≤ 3 nt, same feature), identical fetched windows; the higher-SF site is kept; every removal listed in `<group>_seed101_removed.tsv`. Never overwrites. Tested with a mock reference and a mock `esl-sfetch` |
 | `scan_priority_pools.sh` | `c8028888d8a66fb5d771afba78b5ea19` | Track A pre-check for the priority pools: fetches stall −20/+150 windows from the ordered reference, `cmsearch --toponly -T 10 -Z <ordered-ref Mb>` with the six annotation models + class1c, then summarises. Check-only by default, `--apply` to run; writes only under `explorer_scan_261119/trackA_scan/`, never overwrites. Refuses a `REF` whose md5 is not 44b72a91…/105c53c8…. Written 2026-11-23; refusal path tested on a mock tree, search path not run (no Infernal here) |
 | `summarise_trackA_scan.py` | `8629f3fd90e9855205c7fed6bd83ba53` | per window, best hit per model (bits, E, cm span, seq span); stall is at window position 21. Tested on mock tblout |
@@ -515,9 +666,14 @@ yet recorded here.
 As flaviLib Part 9: `<stage>_<CODE>_<members>_<yymmdd>`, stage `aln_` / `cand_` / `conf_` /
 `class<N>`, alignment round in the directory (`iter_v1_explorer85`), not the name.
 
-- **`c<N>` here means cluster N of the virome explorer's `average_t041` set (20261104).** It is not
-  flaviLib's `c<N>` (flavi150 frozen cluster, 20261028). The tree a build sits in says which.
-  Clusters of the virome's other frozen sets are not used in names.
+- **Candidates derived from a v7.5 cluster are named `aln_virome75_<set>_c<label>_<yymmdd>`**, e.g.
+  `aln_virome75_average_c8_261208`. All four tokens are needed: cluster numbers are not comparable
+  between explorer versions, nor between the cluster sets of one explorer. `explorer_cluster_seeds.py`
+  prints the name for each cluster it selects. This replaces the `<CODE>_<group>` scheme below for
+  anything cluster-derived; the family codes remain useful only as shorthand in prose.
+- **A bare `c<N>` in the v7 sections means cluster N of the v7 explorer's `average_t041` set
+  (20261104).** It is not flaviLib's `c<N>` (flavi150 frozen cluster, 20261028) and not a v7.5
+  cluster. The tree a build sits in says which.
 - **CODE** is a four-letter family code, because the virome spans families rather than Mifsud
   sub-clades. A cluster takes a family's code when at least two thirds of its members are in that
   family; otherwise `MIXD`.
@@ -538,14 +694,24 @@ As flaviLib Part 9: `<stage>_<CODE>_<members>_<yymmdd>`, stage `aln_` / `cand_` 
   cm/                  every .cm, one copy each, + MANIFEST.tsv (shared with flaviLib)
   build/<name>/        viromelib-derived: class4, picorna, cl5 (existing), aln_/cand_ (new)
     seed/ iter_vN_explorer85/ rscape/ tblout/ NOTES.md
-  explorer_scan_<yymmdd>/   virome_explorer_scan.py outputs, one per extraction, never overwritten
-  fa/                  RNAvirus_CompleteAssem_No_CoV-2.fa + .ssi; the virome reference (path TBD)
+  v75_explorer_261208/      v7.5-derived work ($V75)
+    seeds/   fetchlists, <candidate>_seed101.fa, cluster_inventory_<set>.tsv,
+             superseded_261208_handpicked/
+    logs/    one file per command, <yymmdd>_<step>.txt
+    search/  cmsearch tblout written outside a build folder
+  explorer_scan_261119/     v7-derived work ($SCAN_V7): pools/ trackA_scan/ seeds/ logs/
+  fa/                  RNAvirus_CompleteAssem_No_CoV-2.fa + .ssi
   archive/
 ~/Desktop/viromelib/workflows/CM_CANDIDATES.md   this file
 ```
 
 Three rules from flaviLib Part 9 hold: a `.cm` lives in the shared `cm/`; a build lives with the
 dataset whose stalls produced it; seeds of provided models live in `cm/seeds/`.
+
+The ordered reference itself is **not** under `work/infernal/fa/`: the copy in use is
+`work/09_igv/NC_024701/pilot_library_20260319.uniqueIDs.ordered.fa` (md5 `44b72a91…`), one of four on
+the laptop, selected by md5 by `virome_env.sh`. It sits in an IGV working folder, so it could be moved
+or deleted by unrelated work; a copy under `work/infernal/fa/` would be the stable home.
 
 ---
 
@@ -579,7 +745,15 @@ dataset whose stalls produced it; seeds of provided models live in `cm/seeds/`.
 | 2026-11-23 | attached `flaviLib/scripts/flavi_env.sh` and `cm_candidate.sh` | read; see Part 3, *Running flaviLib's cm_candidate.sh on viromelib*. Align = `mlocarna --stockholm --consensus-structure=alifold --probabilistic --consistency-transformation`, GATE 1 from the alifold covariance term per bp, then R-scape -s, then the manual MATER step |
 | 2026-11-23 | `cp` virome_env.sh, make_trackB_seeds.py, CM_CANDIDATES.md; `unset REF; source $SCRIPTS/virome_env.sh` | DOC now present at `workflows/CM_CANDIDATES.md`; FA = REF (44b72a91…); ITER = iter_v1_seed101 |
 | 2026-11-23 | `python3 -I $SCRIPTS/make_trackB_seeds.py --ref "$REF" --pools "$POOLS" --out "$SCAN/seeds" --exclude 'NC_076018.1\|4811-5224_3UTR\|site0' --exclude 'NC_027710.2\|2557-2838_intergenic\|site0' --exclude 'NC_034243.1\|2748-3057_intergenic\|site0' TOMB_luteo TOMB_umbraIGR_vs_cl3 SOLE_IGR_none SOLE_polero3UTR SECO_none SINH_all 2>&1 \| tee $LOG/261123_trackB_seeds.txt` | seeds in `$SCAN/seeds/`, log `$LOG/261123_trackB_seeds.txt`. T1 15 → 13 (9 acc, 69–101 nt): excluded NC_076018.1 site0; identical NC_027211.1 site1 = NC_075418.1 site1. T2 6 → 4 (85–101 nt): two class3 sites excluded. S2 5 → 5 (74–101 nt). S1 13 → 12 (34–101 nt): identical NC_015050.1 = NC_075416.1 (38 nt, genome end); **NC_075422.1 kept but probably the same sequence plus 1 nt** (its window ends 1 nt later); remove before S1 is aligned. E1 29 → 26 (23 acc, 50–101 nt): adjacent NC_027926.1 site1; identical NC_079040.1 = NC_079039.1 and NC_015415.1 site1 = NC_015414.1 site0; NC_078582.1/NC_078583.1, identical over the 80-nt tile window, differ at 101 nt and are both kept. L1 11 → 9 (8 acc, 34–101 nt): adjacent NC_035467.1 site1, NC_074993.1 site1 |
-| pending | `bash $FLAVISCRIPTS/cm_candidate.sh align aln_TOMB_luteo_261123 "$SCAN/seeds/TOMB_luteo_seed101.fa" 2>&1 \| tee $LOG/261123_align_TOMB_luteo.txt` | |
+| 2026-11-23 | `bash $FLAVISCRIPTS/cm_candidate.sh align aln_TOMB_luteo_261123 …` | ran; see `### aln_TOMB_luteo_261123` |
+| 2026-11-24 | `make_trackB_seeds.py --name TOMB_luteoA / TOMB_luteoB --only …` then `cm_candidate.sh align` on each | 5 seqs each; luteoB dropped NC_075418.1 off 326 (0.99 identical to NC_027211.1). Results in their own sections |
+| 2026-12-08 | attached `virome75_explorer.html` | md5 137b5121…; parsed in the sandbox, not on the laptop. Basis changed; see `### explorer_virome75` and Parts 2–3 |
+| 2026-12-08 | `mv` the 6 hand-picked fetchlists + `v75_group_members_261208.tsv` to `$SEEDS/superseded_261208_handpicked/` | done on the first attempt; the second attempt reported `zsh: no matches found` because they were already moved |
+| 2026-12-08 | `cp ~/Downloads/virome_env.sh ~/Downloads/explorer_cluster_seeds.py $SCRIPTS/` | the `cp` failed (neither file was in `~/Downloads` at that moment), but **both were already in `$SCRIPTS`**, verified by `md5`: `explorer_cluster_seeds.py` 80482f88095c7fe538fda6a7c144b631, `virome_env.sh` d48e8e72b0e1b2c2a90032b3ea092aa9. Both match Part 8 |
+| 2026-12-08 | `unzip -o ~/Downloads/v75_cluster_seeds_261208.zip -d $SEEDS/` | 30 files: 14 fetchlists (10 `average`, 4 `average_t049`), 14 `.removed`, 2 `cluster_inventory_*.tsv` |
+| 2026-12-08 | `unset REF; source $SCRIPTS/virome_env.sh` | V75/SEEDS/LOG/OUT created; EXPLORER found; REF md5 44b72a91…; ITER iter_v1_seed101. **`SITES_CSV` not found anywhere under the project**: no `123_peaks_canonical_maxsf.v7.5*.csv` on the laptop. Nothing in the current step needs it — `explorer_cluster_seeds.py` reads only the explorer — but any check of a candidate's hits against the v7.5 site table does |
+| 2026-12-08 | 4 × `clog` for the v7.5 switch, paths, cluster seeds, and the superseded luteovirus split | written; see `### explorer_virome75` and `### aln_TOMB_luteoB_261124`. One error introduced and corrected: the `cluster seeds` row first carried a **fabricated** md5 for `explorer_cluster_seeds.py` (`2ecd1b57…`); the file's md5 is `80482f88095c7fe538fda6a7c144b631` |
+| pending | `esl-sfetch -Cf "$REF" "$SEEDS/average_c16.fetchlist" > "$SEEDS/aln_virome75_average_c16_261208_seed101.fa"` then `cm_candidate.sh align aln_virome75_average_c16_261208 …` | |
 
 ### `aln_TOMB_luteo_261123`
 
@@ -609,15 +783,44 @@ dataset whose stalls produced it; seeds of provided models live in `cm/seeds/`.
 |---|---|---|
 | 2026-12-08 | explorer switched to v7.5 | virome75_explorer.html (md5 137b5121...), 188 nodes from work/06_filter_v7.5/seq_split_u5, annotated with the 2026-11-21 models: class1b_v2 replaces class 1b, class 1d = cand_c106-137_pooled_261118 (annotates NC_034017 off 176 and NC_034204 off 169), class 2 hits none. Replaces virome_explorer.html (v7, 193 nodes, md5 f5210d82...); per its own notes CLUSTER NUMBERING IS NOT COMPARABLE between the two. Default set: average, 21 clusters, 135 clustered, 53 unassigned. v7 vs v7.5 nodes: 176 shared, 17 only v7, 12 only v7.5 |
 | 2026-12-08 | paths | v7.5 work in work/infernal/v75_explorer_261208 (V75), seeds/ logs/ search/. virome_env.sh md5 d48e8e72...: SCAN kept only for cm_candidate.sh;  v7 directories remain as SCAN_V7/POOLS_V7/OUT_V7/EXPLORER_V7. SITES_CSV now located by name (123_peaks_canonical_maxsf.v7.5*.csv); the guessed path work/10_postproc/ was wrong |
-| 2026-12-08 | cluster seeds, reproducible | explorer_cluster_seeds.py (md5 2ecd1b57...) --mode average --priority: 10 of 21 clusters selected (>=2 members in Tombus/Solemo/Seco/Sinhali, >=3 seqs after 0.95 dedup) -> seeds/average_c{1,7,8,9,10,13,16,18,20,21}.fetchlist, plus average_t049 c{3,10,12,14}; every cluster and every skip reason in seeds/cluster_inventory_average.tsv. Supersedes 6 hand-picked fetchlists made by an unsaved script, which OMITTED c18 (4 nodes, all None found, alifold -27.43, 20 bp); moved to seeds/superseded_261208_handpicked/ |
+| 2026-12-08 | cluster seeds, reproducible | explorer_cluster_seeds.py (md5 80482f88095c7fe538fda6a7c144b631; the 2ecd1b57... first written in this row was fabricated, corrected 2026-12-08) --mode average --priority: 10 of 21 clusters selected (>=2 members in Tombus/Solemo/Seco/Sinhali, >=3 seqs after 0.95 dedup) -> seeds/average_c{1,7,8,9,10,13,16,18,20,21}.fetchlist, plus average_t049 c{3,10,12,14}; every cluster and every skip reason in seeds/cluster_inventory_average.tsv. Supersedes 6 hand-picked fetchlists made by an unsaved script, which OMITTED c18 (4 nodes, all None found, alifold -27.43, 20 bp); moved to seeds/superseded_261208_handpicked/ |
+
+### `aln_virome75_average_c16_261208`
+
+| date | step | result |
+|---|---|---|
+| 2026-12-08 | mlocarna --probabilistic --consistency-transformation, 5 seqs from /Users/jeaninegezelle/Desktop/viromelib/work/infernal/v75_explorer_261208/seeds/aln_virome75_average_c16_261208_seed101.fa | alifold .....((((((.........))))))................(((((.......).))))...........(((..((((((((((.....)))))..)))))........)))........... (-28.93 = -12.92 + -16.01); 24 bp; R-scape -s: <significant pairs>, power <range> |
+| 2026-12-08 | R-scape -s (cm_candidate align) | 10 of 23 bp covary, PPV 100, Sen 43.5; in all three helices. Hairpin 1 (cols 6-26): 8-24 E 0.014 nseff 2.07, 9-23 0.017 nseff 4.00, 11-21 0.021 nseff 1.93. Element 2 (42-60): 45-58 0.019 and 44-59 0.035, both nseff 5.00 (100 pct). Element 3 (72-115): 85-93 0.0012 nseff 5.00, 77-103 0.0091 nseff 3.03. Power 0.00-0.19. The 5.00-nseff pairs mean the 3 uncalled members form them too, not only the 2 class4 members |
+| 2026-12-08 | MATER manual edit + CaCoFold | 33 bp in 2 structures (SS_cons 27, SS_cons_tr_1 6). R-scape -s: expected to covary 2.7 +/- 1.5, OBSERVED 11, PPV 100, Sen 33.3. H1 2-11/21-28: 3 of 8 (8-24 E 4.5e-04, 9-23 0.0076, 11-21 0.014). H2 42-46/57-61: 3 of 5 (45-58 3.5e-04, 44-59 0.013, 46-57 0.022 -- 46-57 new since the unrefined alignment). H3 inner 74-86/94-107: 3 of 12 (86-94 0.0012, 78-104 0.014, 82-100 0.034). H3 outer 72-73/114-115: 1 of 2 (72-115 0.026, new). TRIPLET 52-57/59-64: 1 of 6, but 53-63 E 1.9e-04 nseff 5.00 is the best-scoring pair in the alignment. Note R-scape prints alen 116 = the 115 non-dash SS_cons columns, and its positions ARE the 126-column alignment positions. Low canonical fraction, as drawn: 52-64 47.9, 56-60 47.9, 55-61 52.2, 57-59 57.5 (triplet edges), 75-106 and 77-105 40.7 (H3) |
+| 2026-12-08 | r0 cmsearch vs library, --toponly --incE 1e-10 | aln_virome75_average_c16_261208.cm: nseq=5 eff_nseq=5.00 clen=104 bps=25 bifs=2 relent_cm=0.564.        1 ! hits /        1 accessions; 1 pass coverage >= 0.85; **0 novel** vs seed (5 seqs). SATURATED on library -- a cmalign round would only re-fit seed (5 seqs). Detail: /Users/jeaninegezelle/Desktop/viromelib/work/infernal/build/aln_virome75_average_c16_261208/iter_v1_seed101/search_library/r0/hits.novel.tsv |
+| 2026-12-08 | class4_v9 on the 5 seed windows | cmsearch --toponly -T 0 -Z 0.672040, log 261208_c16_vs_class4v9.txt. ONLY the 2 motif-carrying members hit: NC_040643.1 off 102 cm 1-42 seq 2-43 53.3 bits E 3.3e-15; NC_024808.1 off 84 cm 1-42 seq 2-45 37.4 bits E 7e-10. The 3 uncalled members (NC_040680.1, NC_028868.1, NC_055177.1) give NO hit even at 0 bits, although H1 and H2 pairs are 100 pct canonical with nseff 4.07-5.00 in all 5 sequences -- so class4_v9 is under-sensitive without AAACUAC, consistent with the motif note in 260720-260824_cm_class4_development.md. Span: both hits end at residues 43/45 = alignment columns 63/65, so class4 covers H1 + spacer + H2 + the triplet edge and NOT H3 (cols 72-115, 14 bp, 4 covarying). Relation is containment: this candidate is the longer element, class4 a motif-restricted model of its 5-prime half |
+| 2026-12-08 | r0 cmsearch vs library, --toponly --incE 1e-10 | aln_virome75_average_c16_261208.cm: nseq=5 eff_nseq=5.00 clen=104 bps=25 bifs=2 relent_cm=0.564.        1 ! hits /        1 accessions; 1 pass coverage >= 0.85; **0 novel** vs seed (5 seqs). SATURATED on library -- a cmalign round would only re-fit seed (5 seqs). Detail: /Users/jeaninegezelle/Desktop/viromelib/work/infernal/build/aln_virome75_average_c16_261208/iter_v1_seed101/search_library/r0/hits.novel.tsv |
+| 2026-12-08 | GATE 2 + build note | cmbuild reported NO #=GC RF in the MATER/CaCoFold file (it carries SS_cons and SS_cons_tr_1 only), so plain cmbuild re-inferred match columns: clen 104 from a 126-column alignment, and MODEL COORDINATES DO NOT EQUAL ALIGNMENT COLUMNS -- the H1/H2/H3 column numbers logged above are alignment columns only. cmstat: nseq 5, eff_nseq 5.00 (no downweighting at all, against the 24->1.55 rejection case), clen 104, bps 25, bifs 2, relent_cm 0.564. Library search r0 --toponly --incE 1e-10: 1 included hit / 1 accession, 0 novel, reported SATURATED -- but that is 1 of its own 5 seeds, so most self-scores are above E 1e-10. Diagnostic at -T 0 pending before the RNAvirus DB run |
 
 ---
 
 # Part 11. Open items
 
-1. Done: 190 of 193 nodes kept, 3 dropped (Part 3). Rebuilding the explorer is not required for the candidates; class1c is absent from the `known6cm` table and should be added before any class count is quoted.
-2. Resolved: `7e134fdb…` is `class1c.cm` (Part 2).
-3. Whether `flavi_env.sh` honours caller-set `INFERNAL` and `DOC` (Part 8, Scripts).
-4. Resolved: ordered reference, feature-named records (Part 2).
-5. `build/picorna/` and `build/cl5/` hold seeds only. **Every one of their files names at least one c14/c15/sub-0.5 megrivirus accession** (grep 2026-11-19), so c14 + c15 is the existing cl5 / picorna element, not a new candidate. The cluster copy `cl5.cm` = `picorna.cm` (identical md5, viromelib log step 1e) is exploratory and not in the annotation set. Next: compare the seed coordinates with the c14/c15 stalls to decide whether c14 + c15 extends `cl5_manual_jgg.stk` (Track A) or replaces it.
-6. Whether c14's 42-nt windows are cut at the next stall (Part 3).
+### Current — 2026-12-08
+
+1. **`123_peaks_canonical_maxsf.v7.5.cm261121.csv` is not on the laptop.** It is the table the v7.5
+   explorer was annotated from, and the equivalent of the `known6cm` sites table for checking a
+   candidate's hits by stall position. Copy it from the cluster, or set `SITES_CSV_VIROME=`.
+2. **The ordered reference lives in an IGV working folder** (Part 9). Decide whether to copy it to
+   `work/infernal/fa/` and repoint `virome_env.sh`.
+3. **The 10 priority-family nodes unassigned in `average`** (Part 3): check whether any are clustered
+   in `hdbscan`, `clade98` or `t054`, since a node in no cluster cannot be cluster-informed.
+4. **No MANIFEST.tsv in `cm/`** — eleven `.cm` files there are in no recorded set (see *Deferred
+   items*), and `cl4_v9.cm` duplicates `class4_cl4_v9_20260824.cm`.
+5. **`cm_round_stats.py stk2fa` has not been read.** `cm_iterate.sh` uses the seed only as sequence
+   (line 70 → `seed_ungapped.fa`; novelty at line 90 is a 15-mer comparison), so MATER's renamed
+   sequences should not matter at `build`. That rests on `stk2fa` not parsing names.
+
+### Earlier, resolved or still open
+
+6. Done: 190 of 193 v7 nodes kept, 3 dropped (Part 3). class1c is absent from the `known6cm` table and should be added before any class count is quoted from it.
+7. Resolved: `7e134fdb…` is `class1c.cm` (Part 2).
+8. Resolved: `flavi_env.sh` assigns every path as `: "${VAR:=default}"`, so caller-set `INFERNAL` and `DOC` are honoured (Part 3, *Running flaviLib's cm_candidate.sh on viromelib*).
+9. Resolved: ordered reference, feature-named records (Part 2).
+10. `build/picorna/` and `build/cl5/` hold seeds only. **Every one of their files names at least one c14/c15/sub-0.5 megrivirus accession** (grep 2026-11-19), so c14 + c15 is the existing cl5 / picorna element, not a new candidate. The cluster copy `cl5.cm` = `picorna.cm` (identical md5, viromelib log step 1e) is exploratory and not in the annotation set. Next: compare the seed coordinates with the c14/c15 stalls to decide whether c14 + c15 extends `cl5_manual_jgg.stk` (Track A) or replaces it.
+11. Whether the v7 c14 42-nt windows are cut at the next stall (Part 3).
